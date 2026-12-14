@@ -90,9 +90,27 @@ test('product sheets list "รหัสที่ขอเบิก | รุ่�
   const pairsRows = [p('CL912', 'MRA-Driver'), p('906', 'Package-CIEM'), p('912', 'Package-CIEM'), p('NA906', 'MRA-Driver'), p('823', 'Package-CIEM'), p('Demoแอ๊ด', 'OCL-Driver')];
   const codeCols = (sheet) => sheet.rows.slice(1).map(r => [r[16]?.t ?? r[16], r[17]?.t ?? r[17]]).filter(c => c[0]);
   const head = logSheet('CIEM', [], {pairsRows, groupByNumber: true}).rows[0];
-  assert.deepEqual(head.slice(-2).map(c => c.t ?? c), ['รหัสที่ขอเบิก', 'รุ่น']);
+  assert.deepEqual(head.slice(-3).map(c => c.t ?? c), ['รหัสที่ขอเบิก', 'รุ่น', 'ตรวจคู่ Driver/Package']);
+  assert.deepEqual(logSheet('Tactical', [], {pairsRows: [p('PN1559', 'DNT')]}).rows[0].slice(-2).map(c => c.t ?? c), ['รหัสที่ขอเบิก', 'รุ่น']);
   assert.deepEqual(codeCols(logSheet('CIEM', [], {pairsRows, groupByNumber: true})),
     [['823', 'Package-CIEM'], ['906', 'Package-CIEM'], ['NA906', 'MRA-Driver'], ['912', 'Package-CIEM'], ['CL912', 'MRA-Driver'], ['Demoแอ๊ด', 'OCL-Driver']]);
   // other categories keep plain code order (no number grouping)
   assert.deepEqual(codeCols(logSheet('Tactical', [], {pairsRows: [p('PN1559', 'DNT'), p('NL1558', 'IPXL-DM20')]})), [['NL1558', 'IPXL-DM20'], ['PN1559', 'DNT']]);
+});
+
+test('CIEM pair check: full reference must match; same number with another prefix is flagged; old bare-number Packages are labelled legacy', async () => {
+  const {ciemPairStatus, PAIR_STATUS} = await import('./ciemPairing.js');
+  const r = (order, model, date = '2026-12-20') => ({order, model, date});
+  const a = r('NA915', 'MRA-Driver'), b = r('na915 ', 'Package-LifestyleCIEM');           // same order (case/space ignored)
+  const c = r('CL920', 'OCL-Driver'), d = r('NA920', 'Package-CIEM');                      // same number, wrong prefix
+  const e = r('NA930', 'PLX-Driver');                                                      // driver without package
+  const f = r('NA940', 'Package-CIEM');                                                    // package without driver
+  const g = r('Demo921', 'MRA-Driver');
+  const h = r('NA906', 'MRA-Driver', '2026-12-02'), i = r('906', 'Package-CIEM', '2026-11-21'); // legacy bare number
+  const st = ciemPairStatus([a, b, c, d, e, f, g, h, i]);
+  assert.equal(st.get(a), PAIR_STATUS.match); assert.equal(st.get(b), PAIR_STATUS.match);
+  assert.equal(st.get(c), PAIR_STATUS.prefix); assert.equal(st.get(d), PAIR_STATUS.prefix);
+  assert.equal(st.get(e), PAIR_STATUS.noPackage); assert.equal(st.get(f), PAIR_STATUS.noDriver);
+  assert.equal(st.get(g), PAIR_STATUS.demo);
+  assert.equal(st.get(h), PAIR_STATUS.legacy); assert.equal(st.get(i), PAIR_STATUS.legacy);
 });
