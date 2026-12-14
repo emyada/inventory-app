@@ -35,3 +35,14 @@ export function ciemPairStatus(rows) {
   for (const p of packages) out.set(p, judge(p, drivers, PAIR_STATUS.noDriver));
   return out;
 }
+
+// Entry-time check: `peers` = active CIEM requests with the same order number (from inventory_ciem_reference_peers).
+// Warns when the other side of the pair (Driver<->Package) exists but its full reference differs. Never blocks by itself.
+export function entryPairWarning(ref, isPackage, peers) {
+  if (!Array.isArray(peers) || isDemo(ref)) return null;
+  const f = fullRef(ref);
+  const other = peers.filter(p => Boolean(p.package) !== Boolean(isPackage));
+  if (!other.length || other.some(p => fullRef(p.order_ref) === f)) return null;
+  const refs = [...new Set(other.map(p => String(p.order_ref).trim()))];
+  return {refs, text: `เจอ ${isPackage ? 'Driver' : 'Package'} เลข ${refNumber(ref)} แต่รหัสเป็น ${refs.join(', ')} ไม่ตรงกับ ${String(ref).trim()} ตรวจสอบก่อน (ถ้ารหัสที่กรอกถูกต้องแล้ว กดยืนยันเบิกต่อได้)`};
+}

@@ -114,3 +114,15 @@ test('CIEM pair check: full reference must match; same number with another prefi
   assert.equal(st.get(g), PAIR_STATUS.demo);
   assert.equal(st.get(h), PAIR_STATUS.legacy); assert.equal(st.get(i), PAIR_STATUS.legacy);
 });
+
+test('entry warning: opposite side exists with another full reference -> warn; match, no counterpart, Demo, same side -> no warning', async () => {
+  const {entryPairWarning} = await import('./ciemPairing.js');
+  const peers = [{order_ref: 'CL950', model_name: 'OCL-Driver', package: false}];
+  const w = entryPairWarning('NA950', true, peers);
+  assert.ok(w && w.refs[0] === 'CL950' && w.text.includes('NA950') && w.text.includes('Driver'));
+  assert.equal(entryPairWarning(' cl950 ', true, peers), null);          // same full ref (case/space ignored)
+  assert.equal(entryPairWarning('NA950', false, peers), null);           // same side: duplicate rule handles it, not this warning
+  assert.equal(entryPairWarning('NA950', true, []), null);               // counterpart not filed yet
+  assert.equal(entryPairWarning('Demo950', true, peers), null);
+  assert.equal(entryPairWarning('NA950', true, undefined), null);
+});

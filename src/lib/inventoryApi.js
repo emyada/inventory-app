@@ -42,6 +42,7 @@ export const readParameters = Object.freeze({
   request_policy: '',
   request_reference_settings: '',
   reference_history: 'reference category',
+  ciem_reference_peers: 'reference',
   get_operation_result: 'operation_id',
   purchase_category_usage_report: 'date_from date_to after_sequence cutoff_sequence limit',
   list_finished_stock: '',
