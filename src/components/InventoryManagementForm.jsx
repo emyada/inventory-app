@@ -4,7 +4,7 @@ import {ModalHeader,BomEditor} from './InventoryUI.jsx';
 import { isDefinitiveFailure } from '../lib/inventoryFailure.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useInventoryOperation } from '../hooks/useInventoryOperation.js';
-import { canManage, createManagementSubmission, isStaleStock, managementError } from '../lib/inventoryManagement.js';
+import { canManage, createManagementSubmission, isStaleStock, managementError, BASE_UNITS, unitChoices } from '../lib/inventoryManagement.js';
 import { managementCatalog } from '../lib/inventoryModelCatalog.js';
 
 export const managementLabels = {create_material:'เพิ่มวัตถุดิบ',update_material:'แก้ไขวัตถุดิบ',
@@ -38,6 +38,12 @@ export function InventoryManagementForm({task,api,role,onClose,onSuccess,catalog
     is_active:!task.row?.is_active,reason:'',quantity:'',reference:'',note:'',counted_qty:'',supplier_source:'',document_type:'none',po_number:'',invoice_number:'',
     category:task.row?.category||task.category||'CIEM',bom:[],new_prefix:'',new_package:false});
   const [materials,setMaterials]=useState([]);const [loading,setLoading]=useState(true);
+  const [knownUnits,setKnownUnits]=useState(BASE_UNITS);const [customUnit,setCustomUnit]=useState(false);
+  useEffect(()=>{
+    if(kind!=='create_material')return undefined;let active=true;
+    Promise.resolve(api.list_materials?.({include_inactive:true})).then(rows=>{if(active&&Array.isArray(rows))setKnownUnits(unitChoices(rows));}).catch(()=>{});
+    return ()=>{active=false;};
+  },[api,kind]);
   const [loadError,setLoadError]=useState(null);const [reload,setReload]=useState(0);
   const [error,setError]=useState(null);const [busy,setBusy]=useState(false);const [done,setDone]=useState(false);
   const [operation,setOperation]=useState(null);const submission=useRef(null);const gate=useRef(false);
@@ -97,7 +103,8 @@ export function InventoryManagementForm({task,api,role,onClose,onSuccess,catalog
     {loadError && <><p role="alert">{managementError(loadError)}</p><button disabled={loading} onClick={()=>setReload(n=>n+1)}>โหลดใหม่</button></>}
     <form className="inv-form" onSubmit={submit}><fieldset disabled={locked}>
       {['create_material','update_material','save_model'].includes(kind) && <label>ชื่อ<input required value={values.name} onChange={e=>change('name',e.target.value)}/></label>}
-      {kind==='create_material' && <><label>หน่วย<input required value={values.unit} onChange={e=>change('unit',e.target.value)}/></label>
+      {kind==='create_material' && <><label>หน่วย<select required value={customUnit?'__custom':values.unit} onChange={e=>{if(e.target.value==='__custom'){setCustomUnit(true);change('unit','');}else{setCustomUnit(false);change('unit',e.target.value);}}}><option value="">เลือกหน่วย…</option>{knownUnits.map(u=><option key={u} value={u}>{u}</option>)}<option value="__custom">อื่นๆ (พิมพ์หน่วยใหม่)</option></select></label>
+        {customUnit&&<label>หน่วยใหม่<input required autoFocus placeholder="เช่น box, roll" value={values.unit} onChange={e=>change('unit',e.target.value)}/></label>}
         <label>จำนวนตั้งต้น<input required inputMode="decimal" value={values.initial_qty} onChange={e=>change('initial_qty',e.target.value)}/></label></>}
       {kind==='update_material' && <p>หน่วยเดิม: {row?.unit} (เปลี่ยนไม่ได้) · ยอดคงเหลือ {row?.qty}</p>}
       {['create_material','update_material'].includes(kind) && <><label>จุดเตือน<input required inputMode="decimal" value={values.low_stock_threshold} onChange={e=>change('low_stock_threshold',e.target.value)}/></label>
