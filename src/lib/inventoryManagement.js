@@ -99,3 +99,7 @@ export function createManagementSubmission({api,kind,input,role,row,loadMaterial
   }
   return {execute,get operation(){return operation;}};
 }
+
+// Units offered in the create-material dropdown: the base set plus every unit already used in the system.
+export const BASE_UNITS=['g','ml','cm','pcs','set'];
+export function unitChoices(rows){return [...new Set([...BASE_UNITS,...rows.map(m=>String(m?.unit||'').trim()).filter(Boolean)])];}

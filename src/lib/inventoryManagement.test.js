@@ -153,3 +153,9 @@ test('BOM audit requires reason and expected snapshot before allocating operatio
  const cmd=makeSubmission({save_model_audited(){assert.fail('must not prepare write');}},'save_model',{input});await assert.rejects(cmd.execute());assert.equal(cmd.operation,null);
  }
 });
+
+test('unit dropdown lists base units plus every unit already in the system, without duplicates',async()=>{
+ const {unitChoices}=await import('./inventoryManagement.js');
+ assert.deepEqual(unitChoices([{unit:'g'},{unit:'box'},{unit:' pcs '},{unit:''},{}]),['g','ml','cm','pcs','set','box']);
+ assert.deepEqual(unitChoices([]),['g','ml','cm','pcs','set']);
+});
