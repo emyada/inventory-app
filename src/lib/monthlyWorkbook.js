@@ -5,6 +5,7 @@
 import {reportFilesZIP} from './reportArchive.js';
 import {REPAIR_CATEGORY, bangkokTime} from './monthlyReport.js';
 import {localDay} from './inventoryReports.js';
+import {ciemPairStatus} from './ciemPairing.js';
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const PROD = 'ดิบ-การผลิต', MAT = 'ดิบ-วัตถุดิบ';
@@ -151,18 +152,19 @@ export function logSheet(name, materialRows, {byModel = false, pairsRows, groupB
   const numOf = (o) => { const m = String(o).match(/(\d+)\D*$/); return m ? Number(m[1]) : Infinity; };
   const codeCmp = (a, b) => String(a.order).localeCompare(String(b.order), 'en', {numeric: true}) || a.model.localeCompare(b.model);
   const codes = pairsRows ? [...pairsRows].sort(groupByNumber ? (a, b) => numOf(a.order) - numOf(b.order) || codeCmp(a, b) : codeCmp) : [];
+  const pairStatus = groupByNumber ? ciemPairStatus(codes) : new Map();
   const total = Math.max(body.length, totals.length, pairs.length, codes.length);
-  const out = [[...head, null, H('วัตถุดิบ'), H('หน่วย'), H('ยอดรวม'), null, ...(pairsRows ? [H('รุ่น'), H('จำนวน (คู่)'), null, H('รหัสที่ขอเบิก'), H('รุ่น')] : [])]];
+  const out = [[...head, null, H('วัตถุดิบ'), H('หน่วย'), H('ยอดรวม'), null, ...(pairsRows ? [H('รุ่น'), H('จำนวน (คู่)'), null, H('รหัสที่ขอเบิก'), H('รุ่น'), ...(groupByNumber ? [H('ตรวจคู่ Driver/Package')] : [])] : [])]];
   for (let i = 0; i < total; i++) {
     const left = body[i] || Array(8).fill(null);
     const mid = totals[i] ? [null, ...totals[i]] : [null, null, null, null];
     const right = pairsRows && pairs[i]
       ? [null, T(pairs[i][0]), F(`SUMIFS(${q(PROD)}!$G:$G,${q(PROD)}!$C:$C,"${name.replaceAll('"', '""')}",${q(PROD)}!$D:$D,N${i + 2})`, pairs[i][1])]
       : pairsRows ? [null, null, null] : [];
-    const codeCols = pairsRows ? (codes[i] ? [null, T(codes[i].order), T(codes[i].model)] : [null, null, null]) : [];
+    const codeCols = pairsRows ? (codes[i] ? [null, T(codes[i].order), T(codes[i].model), ...(groupByNumber ? [T(pairStatus.get(codes[i]) || '')] : [])] : [null, null, null, ...(groupByNumber ? [null] : [])]) : [];
     out.push([...left, ...mid, ...right, ...codeCols]);
   }
-  return {name, widths: [12, 8, 16, 24, 18, 40, 12, 8, 3, 40, 8, 12, 3, 26, 14, 3, 18, 26], rows: out};
+  return {name, widths: [12, 8, 16, 24, 18, 40, 12, 8, 3, 40, 8, 12, 3, 26, 14, 3, 18, 26, 34], rows: out};
 }
 function unfinishedSheet(report) {
   const rows = [['วันที่ยื่น', 'วันที่ปิด', 'หมวดหมู่', 'รุ่นสินค้า', 'ออเดอร์', 'ผู้เบิก', 'วัตถุดิบ', 'ตาม BOM', 'คืนเข้าสต็อก', 'ใช้ไป/ไม่คืน', 'หน่วย', 'ทำต่อแล้ว'].map(H)];
