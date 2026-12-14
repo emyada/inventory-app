@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildMonthlyReport, monthRange, shiftMonth, monthLabel, lowMaterials} from './monthlyReport.js';
-import {buildMonthlyWorkbook, workbookFiles} from './monthlyWorkbook.js';
+import {buildMonthlyWorkbook, workbookFiles, logSheet} from './monthlyWorkbook.js';
 
 const line = (material_name, qty, unit = 'pcs') => ({material_name, qty: String(qty), unit, line_id: material_name});
 const req = (id, category, model_name, order_ref, staff_name, created_at, lines, extra = {}) =>
@@ -83,4 +83,16 @@ test('workbook adds a per-line store sales sheet (seller, time, source) when sal
     {sale_id: 's2', created_at: '2026-09-11T03:00:00Z', seller_name: 'Mint', tag: null, status: 'cancelled', pending: true, lines: [{name: 'Filter box', item_kind: 'material', qty: 5, unit: 'pcs', source: 'main'}]}];
   assert.ok(buildMonthlyWorkbook(r, {storeSales: sales}).sheetNames.includes('รายการขายหน้าร้าน'));
   assert.ok(!buildMonthlyWorkbook(r, {storeSales: []}).sheetNames.includes('รายการขายหน้าร้าน'));
+});
+
+test('product sheets list "รหัสที่ขอเบิก | รุ่น"; CIEM groups the same order number together (Driver prefix vs Package)', () => {
+  const p = (order, model) => ({order, model});
+  const pairsRows = [p('CL912', 'MRA-Driver'), p('906', 'Package-CIEM'), p('912', 'Package-CIEM'), p('NA906', 'MRA-Driver'), p('823', 'Package-CIEM'), p('Demoแอ๊ด', 'OCL-Driver')];
+  const codeCols = (sheet) => sheet.rows.slice(1).map(r => [r[16]?.t ?? r[16], r[17]?.t ?? r[17]]).filter(c => c[0]);
+  const head = logSheet('CIEM', [], {pairsRows, groupByNumber: true}).rows[0];
+  assert.deepEqual(head.slice(-2).map(c => c.t ?? c), ['รหัสที่ขอเบิก', 'รุ่น']);
+  assert.deepEqual(codeCols(logSheet('CIEM', [], {pairsRows, groupByNumber: true})),
+    [['823', 'Package-CIEM'], ['906', 'Package-CIEM'], ['NA906', 'MRA-Driver'], ['912', 'Package-CIEM'], ['CL912', 'MRA-Driver'], ['Demoแอ๊ด', 'OCL-Driver']]);
+  // other categories keep plain code order (no number grouping)
+  assert.deepEqual(codeCols(logSheet('Tactical', [], {pairsRows: [p('PN1559', 'DNT'), p('NL1558', 'IPXL-DM20')]})), [['NL1558', 'IPXL-DM20'], ['PN1559', 'DNT']]);
 });

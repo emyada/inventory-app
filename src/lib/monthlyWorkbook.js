@@ -132,7 +132,7 @@ function totalsBlock(startCol, materialRows, logCols) {
     F(`SUMIF($${logCols.name}:$${logCols.name},${letter(startCol)}${i + 2},$${logCols.qty}:$${logCols.qty})`, m.qty),
   ]);
 }
-function logSheet(name, materialRows, {byModel = false, pairsRows = null, withReason = false} = {}) {
+export function logSheet(name, materialRows, {byModel = false, pairsRows, groupByNumber = null, withReason = false} = {}) {
   const rows = [...materialRows];
   if (byModel) rows.sort((a, b) => a.model.localeCompare(b.model) || (a.date + a.time).localeCompare(b.date + b.time) || a.order.localeCompare(b.order));
   const head = ['วันที่', 'เวลา', 'ผู้เบิก', 'รุ่นสินค้า', withReason ? 'เหตุผล / อ้างอิง' : 'ออเดอร์', 'วัตถุดิบ', 'จำนวนที่ใช้', 'หน่วย'].map(H);
@@ -145,17 +145,24 @@ function logSheet(name, materialRows, {byModel = false, pairsRows = null, withRe
   const totals = totalsBlock(9, rows, {name: 'F', qty: 'G'});
   // Pairs per model (right of the totals), from the raw production sheet.
   const pairs = pairsRows ? [...new Map(pairsRows.map(p => [p.model, 0])).keys()].map(m => [m, sumBy(pairsRows, p => p.model === m)]).sort((a, b) => b[1] - a[1]) : [];
-  const total = Math.max(body.length, totals.length, pairs.length);
-  const out = [[...head, null, H('วัตถุดิบ'), H('หน่วย'), H('ยอดรวม'), null, ...(pairsRows ? [H('รุ่น'), H('จำนวน (คู่)')] : [])]];
+  // Extra block on the far right: one row per pulled order code, with its model (code first, then model).
+  // CIEM: Driver codes carry a prefix (CL912) while Package codes are bare (912), so group by the number part
+  // to put the same order's rows next to each other. Other categories keep plain code order.
+  const numOf = (o) => { const m = String(o).match(/(\d+)\D*$/); return m ? Number(m[1]) : Infinity; };
+  const codeCmp = (a, b) => String(a.order).localeCompare(String(b.order), 'en', {numeric: true}) || a.model.localeCompare(b.model);
+  const codes = pairsRows ? [...pairsRows].sort(groupByNumber ? (a, b) => numOf(a.order) - numOf(b.order) || codeCmp(a, b) : codeCmp) : [];
+  const total = Math.max(body.length, totals.length, pairs.length, codes.length);
+  const out = [[...head, null, H('วัตถุดิบ'), H('หน่วย'), H('ยอดรวม'), null, ...(pairsRows ? [H('รุ่น'), H('จำนวน (คู่)'), null, H('รหัสที่ขอเบิก'), H('รุ่น')] : [])]];
   for (let i = 0; i < total; i++) {
     const left = body[i] || Array(8).fill(null);
     const mid = totals[i] ? [null, ...totals[i]] : [null, null, null, null];
     const right = pairsRows && pairs[i]
       ? [null, T(pairs[i][0]), F(`SUMIFS(${q(PROD)}!$G:$G,${q(PROD)}!$C:$C,"${name.replaceAll('"', '""')}",${q(PROD)}!$D:$D,N${i + 2})`, pairs[i][1])]
-      : [];
-    out.push([...left, ...mid, ...right]);
+      : pairsRows ? [null, null, null] : [];
+    const codeCols = pairsRows ? (codes[i] ? [null, T(codes[i].order), T(codes[i].model)] : [null, null, null]) : [];
+    out.push([...left, ...mid, ...right, ...codeCols]);
   }
-  return {name, widths: [12, 8, 16, 24, 18, 40, 12, 8, 3, 40, 8, 12, 3, 26, 14], rows: out};
+  return {name, widths: [12, 8, 16, 24, 18, 40, 12, 8, 3, 40, 8, 12, 3, 26, 14, 3, 18, 26], rows: out};
 }
 function unfinishedSheet(report) {
   const rows = [['วันที่ยื่น', 'วันที่ปิด', 'หมวดหมู่', 'รุ่นสินค้า', 'ออเดอร์', 'ผู้เบิก', 'วัตถุดิบ', 'ตาม BOM', 'คืนเข้าสต็อก', 'ใช้ไป/ไม่คืน', 'หน่วย', 'ทำต่อแล้ว'].map(H)];
@@ -235,7 +242,7 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mai
       F(`SUMIF(${q(MAT)}!$B:$B,A${i + 2},${q(MAT)}!$C:$C)`, m.qty)]),
   ]});
   for (const cat of report.categories) {
-    sheets.push(logSheet(sheetNameFor(cat.name), report.materials.filter(m => m.category === cat.name), {byModel: cat.name === 'Sleepplug', pairsRows: prod.rows.filter(p => p.category === cat.name)}));
+    sheets.push(logSheet(sheetNameFor(cat.name), report.materials.filter(m => m.category === cat.name), {byModel: cat.name === 'Sleepplug', pairsRows: prod.rows.filter(p => p.category === cat.name), groupByNumber: cat.name === 'CIEM'}));
   }
   if (report.repairs.length || report.materials.some(m => m.category === REPAIR_CATEGORY)) {
     sheets.push(logSheet('ซ่อมและอื่นๆ', report.materials.filter(m => m.category === REPAIR_CATEGORY), {withReason: true}));
