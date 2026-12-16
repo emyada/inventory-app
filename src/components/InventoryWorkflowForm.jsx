@@ -46,15 +46,15 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
       if(active)setReturns(returnableMaterials(history.rows,task.row.id));
     }
   }load().catch(e=>{if(active)setCatalogError(e.message);}).finally(()=>{if(active)setCatalogLoading(false);});return()=>{active=false;};},[task,api,issued,role]);
-  useEffect(()=>{if(!task.continued_from||!modelId)return;const m=models.find(x=>x.id===modelId);if(!m?.request_contract)return;
+  useEffect(()=>{if(!task.continued_from||!modelId)return;const m=models.find(x=>x.id===modelId);if(!m?.request_contract||m.category==='CIEM')return;
     try{previewReference(m,orderRef);}catch(e){setOrderRef(r=>r.replace(/^[A-Za-z]+(?=\d+$)/,''));}},[models,modelId,task.continued_from]);
   useEffect(()=>{let active=true;setPreview([]);setPreviewLoading(false);if(!modelId||repair||task.kind!=='create')return;setPreviewLoading(true);managementCatalog.loadBom(modelId).then(rows=>{if(active)setPreview(rows);}).catch(e=>{if(active)setCatalogError(e.message);}).finally(()=>{if(active)setPreviewLoading(false);});return()=>{active=false;};},[modelId,repair,task.kind]);
   useEffect(()=>{setAckPair(false);const m=models.find(x=>x.id===modelId);
     if(repair||task.kind!=='create'||m?.category!=='CIEM'||!orderRef.trim()||typeof api.ciem_reference_peers!=='function'){setPeers([]);return;}
-    let canon;try{canon=previewReference(m,orderRef).canonical;}catch(e){setPeers([]);return;}
+    let canon;try{canon=previewReference(m,orderRef,{workMode}).canonical;}catch(e){setPeers([]);return;}
     let active=true;const timer=setTimeout(()=>{api.ciem_reference_peers({reference:canon}).then(r=>{if(active)setPeers(Array.isArray(r)?r:[]);}).catch(()=>{if(active)setPeers([]);});},400);
-    return()=>{active=false;clearTimeout(timer);};},[api,models,modelId,orderRef,repair,task.kind]);
-  const pairWarn=(()=>{const m=models.find(x=>x.id===modelId);if(repair||task.kind!=='create'||m?.category!=='CIEM'||!orderRef.trim())return null;try{return entryPairWarning(previewReference(m,orderRef).canonical,m.work_kind==='supplemental',peers);}catch(e){return null;}})();
+    return()=>{active=false;clearTimeout(timer);};},[api,models,modelId,orderRef,repair,task.kind,workMode]);
+  const pairWarn=(()=>{const m=models.find(x=>x.id===modelId);if(repair||task.kind!=='create'||m?.category!=='CIEM'||!orderRef.trim())return null;try{return entryPairWarning(previewReference(m,orderRef,{workMode}).canonical,m.work_kind==='supplemental',peers);}catch(e){return null;}})();
   const [pickRound]=useState(()=>{try{return {groups:task.kind==='pick'?buildPickRound((task.rows||[task.row]).filter(Boolean)):[]};}catch(e){return {groups:[],error:e.message};}});
   function submit(e){e.preventDefault();if(operationRef.current||batch)return;
     try{
@@ -90,7 +90,7 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
         {batchMode&&!repair&&models.find(m=>m.id===modelId)?.category==='Sleepplug'?<OrderChips values={batchRefs} onChange={setBatchRefs} draft={batchDraft} onDraftChange={setBatchDraft} reviewed={batchReviewed} onReviewedChange={setBatchReviewed}/>:
         <label>{!repair&&models.find(m=>m.id===modelId)?.category==='Universal'?'อ้างอิงงานแพ็ก (ไม่บังคับ)':'ออเดอร์ / เลขอ้างอิง'}<input required={(repair&&requestContract!==requestReferenceContract)||(!repair&&models.find(m=>m.id===modelId)?.category!=='Universal')} autoFocus value={orderRef} onChange={e=>setOrderRef(e.target.value)}/></label>}
         {!repair&&models.find(m=>m.id===modelId)?.work_kind==='supplemental'&&<label>ประเภท Package<select value={workMode} onChange={e=>setWorkMode(e.target.value)}><option value="bundled_package">Package ของออร์เดอร์ CIEM (ส่งก่อน CIEM ได้)</option><option value="standalone_package">ขายแยก — Others</option></select></label>}
-        {!repair&&orderRef&&<p>อ้างอิงที่จะบันทึก: {(()=>{try{return previewReference(models.find(m=>m.id===modelId),orderRef).canonical;}catch(e){return e.message;}})()}</p>}
+        {!repair&&orderRef&&<p>อ้างอิงที่จะบันทึก: {(()=>{try{return previewReference(models.find(m=>m.id===modelId),orderRef,{workMode}).canonical;}catch(e){return e.message;}})()}</p>}
         {pairWarn&&<div role="alert" className="inv-warn"><p>⚠ {pairWarn.text}</p><label><input type="checkbox" checked={ackPair} onChange={e=>setAckPair(e.target.checked)}/> รหัสที่กรอกถูกต้อง ยืนยันเบิกต่อ</label></div>}
         {repair&&requestContract===requestReferenceContract&&<ReferenceHistory api={api} reference={orderRef} category={subtype}/>}
         {repair&&requestContract===requestReferenceContract&&<p>เลขอ้างอิงลูกค้าไม่บังคับ หากระบุจะเก็บเพื่อค้นประวัติ โดยไม่รวมเป็นออร์เดอร์ผลิตใหม่</p>}
