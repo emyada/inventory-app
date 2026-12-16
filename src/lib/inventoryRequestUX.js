@@ -36,7 +36,7 @@ export function createMultiOrderBatch(api,entries,context) {
   const model=context.models?.find(m=>m.id===entry.model_id&&m.is_active!==false);
   const order_ref=String(entry.order_ref||'').trim();
   if(!model||!order_ref)throw new Error('กรุณาระบุรุ่นและเลขออเดอร์ทุกรายการ');
-  if(model.request_contract===requestReferenceContract){previewReference(model,entry.order_ref);if(model.work_kind==='supplemental'&&!['bundled_package','standalone_package'].includes(entry.work_mode))throw new Error('กรุณาเลือกประเภท Package');}
+  if(model.request_contract===requestReferenceContract){previewReference(model,entry.order_ref,{workMode:entry.work_mode});if(model.work_kind==='supplemental'&&!['bundled_package','standalone_package'].includes(entry.work_mode))throw new Error('กรุณาเลือกประเภท Package');}
   const key=JSON.stringify([model.id,order_ref.toLowerCase()]);
   if(seen.has(key))throw new Error('มีรายการรุ่นและออเดอร์ซ้ำ');seen.add(key);
   return Object.freeze({model_id:model.id,model_name:model.name,order_ref,raw_input:String(entry.order_ref??''),work_mode:entry.work_mode||'standard'});
