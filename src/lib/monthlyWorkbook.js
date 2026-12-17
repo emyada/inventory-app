@@ -24,9 +24,11 @@ const H = v => ({t: v, s: 1});
 const N = (v, s = 2) => ({n: v, s});
 const D = day => ({d: day, s: 3});
 const F = (f, v, s = 2) => ({f, v, s});
+const B = (s = 6) => ({blank: true, s});
 
 function cell(c, ref) {
   if (c == null || c === '') return `<c r="${ref}"/>`;
+  if (c.blank) return `<c r="${ref}" s="${c.s}"/>`;
   if (c.d) return `<c r="${ref}" s="3"><v>${serial(c.d)}</v></c>`;
   if (c.f !== undefined) {
     return typeof c.v === 'number'
@@ -41,7 +43,7 @@ function sheetXml(sheet) {
   const rows = sheet.rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => cell(c, letter(j) + (i + 1))).join('')}</row>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`;
 }
-const STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3F1"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+const STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 export function workbookFiles(sheets) {
   const names = sheets.map(s => s.name);
@@ -258,5 +260,32 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mai
   return {
     filename: `stock_report_${report.from.slice(0, 7)}.xlsx`, type: XLSX_TYPE,
     sheetNames: sheets.map(s => s.name), body: reportFilesZIP(workbookFiles(sheets)),
+  };
+}
+
+// Master Stock for the accounting office. Blue columns are typed by hand (ใช้คำนวณ, นับเอง); the rest
+// are system values or formulas. Count = typed count if there is one, otherwise the system balance.
+export function buildMasterStockWorkbook(rows, {from, to}) {
+  const head = ['Master Stock Name', 'หน่วย', 'ยอดยก', 'ซื้อเข้า', 'CIEM', 'Tactical', 'Lifestyle', 'SLP (Sleepplug)', 'Universal (โอนหน้าร้าน)', 'Fix & อื่นๆ', 'ใช้จริง'].map(H);
+  head.push({t: 'ใช้คำนวณ (กรอกเอง)', s: 7}, H('นับจากระบบ'), {t: 'นับเอง (กรอก)', s: 7}, H('ตรวจนับจริง'), H('ควรเหลือ'), H('Diff'));
+  const out = [head];
+  rows.forEach((r, i) => {
+    const n = i + 2;
+    const used = round(r.ciem + r.tactical + r.lifestyle + r.slp + r.universal + r.fix);
+    const count = r.systemCount ?? 0;
+    out.push([T(r.name), T(r.unit), r.noOpening ? B(6) : N(r.opening), N(r.purchase),
+      N(r.ciem), N(r.tactical), N(r.lifestyle), N(r.slp), N(r.universal), N(r.fix),
+      F(`SUM(E${n}:J${n})`, used), B(6), r.systemCount === null ? B(2) : N(r.systemCount), B(6),
+      F(`IF(N${n}<>"",N${n},M${n})`, count),
+      F(`IF(L${n}="","",C${n}+D${n}-L${n})`, ''), F(`IF(P${n}="","",O${n}-P${n})`, '')]);
+  });
+  const last = rows.length + 1;
+  out.push([], [T(`ช่วงข้อมูล ${from} ถึง ${to}`, 4)], [T('ช่องสีฟ้ากรอกเอง · ควรเหลือ = ยอดยก + ซื้อเข้า − ใช้คำนวณ · Diff = ตรวจนับจริง − ควรเหลือ (ติดลบ = ของน้อยกว่าที่ควร) · Universal = โอนไปคลังหน้าร้าน (หักคืนและขายจากคลังหลัก)')]);
+  const missing = rows.filter(r => r.noOpening).length;
+  if (missing) out.push([T(`${missing} รายการไม่มียอดยกในช่วงนี้ (ยังไม่มียอดตั้งต้น) ช่องยอดยกเป็นสีฟ้า กรอกเองก่อนใช้สูตร`)]);
+  if (rows.some(r => r.unallocated)) out.push([T('บางรายการมีของที่เบิกแต่ไม่ได้ผูกหมวดสินค้า รวมไว้ในช่อง Fix & อื่นๆ')]);
+  return {
+    filename: `master_stock_${from}_${to}.xlsx`, type: XLSX_TYPE, rowCount: rows.length, lastRow: last,
+    body: reportFilesZIP(workbookFiles([{name: 'Master Stock', widths: [42, 7, 10, 10, 9, 9, 9, 12, 14, 10, 10, 14, 12, 12, 12, 11, 9], rows: out}])),
   };
 }

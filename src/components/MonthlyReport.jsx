@@ -3,7 +3,8 @@ import {Download} from 'lucide-react';
 import {useRefreshRead} from '../hooks/useRefreshRead.js';
 import {loadAllRequests, localDay} from '../lib/inventoryReports.js';
 import {buildMonthlyReport, currentMonth, lowMaterials, monthLabel, monthRange, shiftMonth} from '../lib/monthlyReport.js';
-import {buildMonthlyWorkbook} from '../lib/monthlyWorkbook.js';
+import {buildMonthlyWorkbook, buildMasterStockWorkbook} from '../lib/monthlyWorkbook.js';
+import {buildMasterStock, loadMasterStockData} from '../lib/masterStock.js';
 
 function useLoad(load, deps) {
   const [state, setState] = useState({busy: true, error: null, data: null});
@@ -29,6 +30,7 @@ export function MonthlyReport({api, revision}) {
   const [ym, setYm] = useState(currentMonth());
   const [picked, setPicked] = useState('');
   const [message, setMessage] = useState('');
+  const [ms, setMs] = useState({from: '', to: '', busy: false, message: ''});
   const {from, to} = monthRange(ym.year, ym.month);
   const requests = useLoad(() => loadAllRequests(api), [api, revision]);
   // Secondary reads: a failure here only removes that part of the page / workbook.
@@ -59,6 +61,18 @@ export function MonthlyReport({api, revision}) {
       const missing = [stock.error && 'ลำดับนับสต็อก', (store.error || sales.error) && 'หน้าร้าน'].filter(Boolean);
       if (missing.length) setMessage(`ไฟล์นี้ไม่มีชีต ${missing.join(' และ ')} เพราะโหลดข้อมูลไม่สำเร็จ`);
     } catch (e) { setMessage(e.message || 'สร้างไฟล์ไม่สำเร็จ'); }
+  };
+
+  const msFrom = ms.from || from, msTo = ms.to || to;
+  const downloadMasterStock = async () => {
+    if (msTo < msFrom) { setMs(m => ({...m, message: 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น'})); return; }
+    setMs(m => ({...m, busy: true, message: ''}));
+    try {
+      const data = await loadMasterStockData(api, msFrom, msTo);
+      const rows = buildMasterStock(data);
+      saveFile(buildMasterStockWorkbook(rows, {from: msFrom, to: msTo}));
+      setMs(m => ({...m, busy: false, message: `ดาวน์โหลดแล้ว ${rows.length} รายการ`}));
+    } catch (e) { setMs(m => ({...m, busy: false, message: e.message || 'สร้างไฟล์ไม่สำเร็จ'})); }
   };
 
   return <section className="mr" aria-label="รายงานสิ้นเดือน">
@@ -130,6 +144,17 @@ export function MonthlyReport({api, revision}) {
           <button type="button" className="inv-primary mr-download" onClick={download}><Download size={18}/> ดาวน์โหลด Excel</button>
           <p className="inv-muted">ไฟล์เดียวมีครบ: สรุปการผลิต · วัตถุดิบแยกหมวด · ซ่อมและอื่นๆ · รายการดิบ (มีชื่อผู้เบิก) · ลำดับนับสต็อก · หน้าร้าน · รายการขายหน้าร้าน (ชื่อผู้ขาย วันเวลา) ยอดรวมเป็นสูตร แก้เลขแล้วคำนวณใหม่</p>
           {message && <p role="status">{message}</p>}
+        </div>
+        <div className="mr-card" aria-label="Master Stock ส่งสำนักงานบัญชี">
+          <h3>Master Stock (ส่งสำนักงานบัญชี)</h3>
+          <div className="mr-month" role="group" aria-label="ช่วงวันที่ Master Stock">
+            <input type="date" aria-label="ตั้งแต่วันที่" value={msFrom} onChange={e => setMs(m => ({...m, from: e.target.value}))}/>
+            <span>ถึง</span>
+            <input type="date" aria-label="ถึงวันที่" value={msTo} onChange={e => setMs(m => ({...m, to: e.target.value}))}/>
+          </div>
+          <button type="button" className="inv-primary mr-download" disabled={ms.busy} onClick={downloadMasterStock}><Download size={18}/> {ms.busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด Master Stock'}</button>
+          <p className="inv-muted">ยอดยก ซื้อเข้า ใช้จริงแยกตามหมวด และ Universal (โอนหน้าร้าน) มาจากแอปตามช่วงวันที่ที่เลือก ช่อง ใช้คำนวณ และ นับเอง กรอกในไฟล์ แล้ว ควรเหลือ/Diff คำนวณให้</p>
+          {ms.message && <p role="status">{ms.message}</p>}
         </div>
       </div>
     </div>
