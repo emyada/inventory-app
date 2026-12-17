@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { loginAlias } from '../src/lib/loginAlias.js';
 
-const roles = ['staff', 'admin', 'purchasing', 'store'];
+const roles = ['staff', 'admin', 'purchasing', 'store', 'store_head'];
 export function accountEndpoint(env, connect = createClient) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');

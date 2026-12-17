@@ -25,7 +25,7 @@ function CancelSale({api, sale, onDone, onClose}) {
     {op.operation && <OpResult operation={op.operation} onSuccess={() => { op.reset(); onDone(); }} onFailure={e => { op.setError(storeError(e)); op.reset(); }}/>}
   </form>;
 }
-const saleColumns = [['tag', 'แท็กการขาย'], ['status_label', 'สถานะ'], ['created_at_label', 'เวลา'], ['seller_name', 'ผู้ขาย'], ['channel_label', 'ช่องทาง'], ['items', 'รายการ'], ['cancel_reason', 'เหตุผลยกเลิก']];
+const saleColumns = [['tag', 'แท็กการขาย'], ['status_label', 'สถานะ'], ['created_at_label', 'เวลา'], ['seller_name', 'ผู้ขาย'], ['channel_label', 'ช่องทาง'], ['items', 'รายการ'], ['cancel_reason', 'เหตุผลยกเลิก'], ['cancelled_by_name', 'ผู้ยกเลิก']];
 const saleSource = s => ((s.lines || []).some(l => l.source === 'main') ? ((s.lines || []).every(l => l.source === 'main') ? 'จากคลังหลัก' : 'หน้าร้าน + คลังหลัก') : 'จากหน้าร้าน');
 
 function SetTagForm({api, sale, onDone}) {
@@ -63,9 +63,9 @@ export function SaleCard({api, s, role, userId, actionBusy, cancelling, setCance
     <p className="inv-muted">{s.created_at_label} · {s.seller_name || '—'} · <span className="store-source">{saleSource(s)}</span>
       {late >= PENDING_TAG_WARN_DAYS && <> · <b className="store-late">ค้างแท็ก {late} วัน</b></>}</p>
     <ul className="store-lines">{s.lines.map((l, i) => <li key={i}>{l.name} <strong>×{fmtQty(l.qty)}</strong> <span className="inv-muted">{l.item_kind === 'model' ? 'ชุด' : l.unit}{l.source === 'main' ? ' · คลังหลัก' : ''}</span>{l.reason && <small className="inv-muted"> · เหตุผล: {l.reason}</small>}</li>)}</ul>
-    {s.status === 'cancelled' && <p className="inv-muted">ยกเลิก: {s.cancel_reason}</p>}
+    {s.status === 'cancelled' && <p className="inv-muted">ยกเลิก: {s.cancel_reason}{s.cancelled_by_name && <> · โดย {s.cancelled_by_name}</>}</p>}
     {s.pending && (role === 'admin' || s.seller_id === userId) && <SetTagForm api={api} sale={s} onDone={onChanged}/>}
-    {s.status === 'active' && role === 'admin' && (cancelling === s.sale_id
+    {s.status === 'active' && (role === 'admin' || role === 'store_head') && (cancelling === s.sale_id
       ? <CancelSale api={api} sale={s} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); onChanged(); }}/>
       : <button type="button" disabled={actionBusy} onClick={() => setCancelling(s.sale_id)}>ยกเลิกการขายนี้</button>)}
   </article>;
