@@ -96,6 +96,7 @@ test('sell order: ordered items first, new items last by name, can move, payload
 test('store staff only sees sell, stock, sales (hidden: other, report)', () => {
   assert.deepEqual(storeModeKeys('store'), ['sell', 'stock', 'sales']);
   assert.deepEqual(storeModeKeys('admin'), ['stock', 'sales', 'sell', 'other', 'report']);
+  assert.deepEqual(storeModeKeys('store_head'), ['stock', 'sales', 'sell', 'other', 'report']); // head sees every store page
 });
 
 test('latestSales: newest 3 first, tolerates empty', () => {
@@ -167,4 +168,12 @@ test('sold-board filter: a sale matches the tapped item only', () => {
   assert.equal(saleHasItem(sale, 'material:x9'), false, 'store material is a different line than main');
   assert.equal(saleHasItem(sale, ''), true, 'no filter = everything');
   assert.equal(saleHasItem({lines: []}, 'model:m1'), false);
+});
+
+test('store_head: store workspace only (no production/materials tabs); admin-only store actions stay admin-only in the UI source', async () => {
+  assert.deepEqual(workspaceTabs('store_head'), ['store']);
+  const {readFileSync}=await import('node:fs');
+  const stock=readFileSync(new URL('../components/store/StoreStock.jsx', import.meta.url),'utf8');
+  assert.ok(!stock.includes('store_head')); // adjust / transfer / min buttons are gated by role === 'admin' only
+  assert.match(readFileSync(new URL('../components/store/StoreSales.jsx', import.meta.url),'utf8'), /role === 'admin' \|\| role === 'store_head'/); // cancel button
 });
