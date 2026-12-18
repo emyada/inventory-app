@@ -13,7 +13,13 @@ export function Overflow({label,children}) {
   const place=()=>{const el=ref.current;if(!el)return;const r=el.getBoundingClientRect();
    const w=Math.min(220,window.innerWidth*0.75,window.innerWidth-16);
    const left=Math.max(8,Math.min(r.right-w,window.innerWidth-w-8));
-   setPos({position:'fixed',top:Math.round(r.bottom+4),left:Math.round(left),right:'auto',width:Math.round(w)});};
+   // Open upwards when there is not enough room below (the phone's bottom menu bar counts as the edge).
+   const body=el.querySelector('.inv-overflow-body');const need=body.scrollHeight+body.offsetHeight-body.clientHeight;
+   const bar=document.querySelector('.inv-bottom')?.getBoundingClientRect();
+   const edge=(bar&&bar.top>window.innerHeight/2?bar.top:window.innerHeight)-8;
+   const below=edge-r.bottom-4,above=r.top-12;const up=need>below&&above>below;
+   const height=Math.min(need,Math.max(up?above:below,0));
+   setPos({position:'fixed',top:Math.round(up?r.top-4-height:r.bottom+4),left:Math.round(left),right:'auto',width:Math.round(w),maxHeight:Math.ceil(height),overflowY:need>height?'auto':'visible'});};
   place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
   const outside=e=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false);};
   const key=e=>{if(e.key==='Escape')setOpen(false);};
