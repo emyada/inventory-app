@@ -3,7 +3,7 @@
 // fall outside a hand-typed range. Cached values are written too, so viewers that do not
 // recalculate still show correct numbers.
 import {reportFilesZIP} from './reportArchive.js';
-import {REPAIR_CATEGORY, bangkokTime} from './monthlyReport.js';
+import {REPAIR_CATEGORY, bangkokTime, monthRange} from './monthlyReport.js';
 import {localDay} from './inventoryReports.js';
 import {ciemPairStatus} from './ciemPairing.js';
 
@@ -41,7 +41,7 @@ function cell(c, ref) {
 function sheetXml(sheet) {
   const cols = sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
   const rows = sheet.rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => cell(c, letter(j) + (i + 1))).join('')}</row>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData>${sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : ''}</worksheet>`;
 }
 const STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
@@ -181,12 +181,16 @@ function unfinishedSheet(report) {
   for (let i = rows.length; i <= mats.length; i++) out.push([...Array(12).fill(null), null, T(mats[i - 1].material), T(mats[i - 1].unit), F(`SUMIF($G:$G,N${i + 1},$J:$J)`, mats[i - 1].qty)]);
   return {name: 'ไม่เสร็จ-ยกไปเดือนหน้า', widths: [12, 12, 14, 22, 14, 14, 36, 10, 14, 14, 8, 20, 3, 36, 8, 16], rows: out};
 }
-function stockSheet(stock, report) {
+// balances: system balance at the end of the chosen warehouse period (material id -> qty).
+// Without it the sheet shows today's balance.
+function stockSheet(stock, report, balances = null) {
   const used = new Map();
   for (const m of report.materials) used.set(m.material, round((used.get(m.material) || 0) + m.qty));
-  const rows = [['วัตถุดิบ', 'หน่วย', 'ยอดในระบบ', 'ยอดนับจริง', 'ส่วนต่าง', 'ใช้ตาม BOM เดือนนี้'].map(H)];
+  // Not in the report = created after the period (0). Null = the period starts before its records (blank).
+  const systemQty = m => !balances ? N(Number(m.qty)) : balances.get(m.id) === null ? B(2) : N(balances.get(m.id) ?? 0);
+  const rows = [['วัตถุดิบ', 'หน่วย', 'ยอดในระบบ', 'ยอดนับจริง', 'ส่วนต่าง', 'ใช้ตาม BOM ช่วงนี้'].map(H)];
   stock.forEach((m, i) => rows.push([
-    T(m.name), T(m.unit), N(Number(m.qty)), null,
+    T(m.name), T(m.unit), systemQty(m), null,
     F(`IF(D${i + 2}="","",D${i + 2}-C${i + 2})`, ''),
     F(`SUMIF(${q(MAT)}!$B:$B,A${i + 2},${q(MAT)}!$C:$C)`, used.get(m.name) || 0),
   ]));
@@ -233,9 +237,32 @@ function storeSalesSheet(sales) {
   }
   return {name: 'รายการขายหน้าร้าน', widths: [12, 8, 16, 18, 10, 18, 40, 14, 10, 8, 3, 40, 18, 8, 14], rows: out};
 }
+// ---- main warehouse sheets (from lib/stockReport.js) ----
+function stockSheets(s) {
+  const summary = [['วัตถุดิบ', 'หน่วย', 'ต้นงวด', 'รับเข้า', 'เบิกใช้', 'คืนจากยกเลิก', 'โอนไปหน้าร้าน', 'ขายจากคลังหลัก', 'ปรับเพิ่ม', 'ปรับลด', 'ปลายงวด'].map(H)];
+  s.summary.forEach((m, i) => {
+    const n = i + 2;
+    summary.push([T(m.name), T(m.unit), m.opening === null ? B(2) : N(m.opening), N(m.purchase), N(m.issue), N(m.returned), N(m.transfer), N(m.sale), N(m.adjustIn), N(m.adjustOut),
+      m.closing === null ? B(2) : F(`C${n}+D${n}-E${n}+F${n}-G${n}-H${n}+I${n}-J${n}`, m.closing)]);
+  });
+  summary.push([], [T(`ช่วงวันที่คลัง ${s.from} ถึง ${s.to} (นับตามวันที่บันทึกในแอป)`, 4)], [T('ปลายงวด = ต้นงวด + รับเข้า − เบิกใช้ + คืน − โอน − ขาย + ปรับเพิ่ม − ปรับลด')]);
+  const receipts = [['วันที่บันทึก', 'เวลา', 'วัตถุดิบ', 'จำนวน', 'หน่วย', 'ผู้ขาย / แหล่งที่ซื้อ', 'PO', 'Invoice', 'วันที่เอกสาร', 'เลขรับเข้า', 'หมายเหตุ', 'ผู้บันทึก'].map(H),
+    ...s.receipts.map(r => [D(r.date), T(r.time), T(r.material), N(r.delta), T(r.unit), T(r.supplier), T(r.po), T(r.invoice), r.documentDate ? D(r.documentDate) : null, T(r.reference), T(r.note), T(r.person)])];
+  const adjustments = [['วันที่บันทึก', 'เวลา', 'วัตถุดิบ', 'ก่อนปรับ', 'หลังปรับ', 'ส่วนต่าง', 'หน่วย', 'เหตุผล', 'ผู้บันทึก'].map(H),
+    ...s.adjustments.map((r, i) => [D(r.date), T(r.time), T(r.material), N(r.before), N(r.after), F(`E${i + 2}-D${i + 2}`, r.delta), T(r.unit), T(r.note), T(r.person)])];
+  const history = [['วันที่บันทึก', 'เวลา', 'วัตถุดิบ', 'ประเภท', 'เข้า (+) / ออก (−)', 'หน่วย', 'ก่อน', 'หลัง', 'ออเดอร์ / อ้างอิง', 'หมายเหตุ', 'ผู้บันทึก'].map(H),
+    ...s.history.map(r => [D(r.date), T(r.time), T(r.material), T(r.type), N(r.delta), T(r.unit), N(r.before), N(r.after), T(r.reference), T(r.note), T(r.person)])];
+  return [
+    {name: 'สรุปคลัง', widths: [44, 8, 12, 12, 12, 14, 14, 15, 11, 11, 12], rows: summary},
+    {name: 'รับเข้า', widths: [13, 8, 44, 12, 8, 24, 14, 14, 13, 20, 36, 14], rows: receipts, filter: `A1:L${receipts.length}`},
+    {name: 'ปรับยอด', widths: [13, 8, 44, 12, 12, 12, 8, 44, 14], rows: adjustments, filter: `A1:I${adjustments.length}`},
+    {name: 'ประวัติเข้า-ออก', widths: [13, 8, 44, 24, 18, 8, 12, 12, 28, 36, 14], rows: history, filter: `A1:K${history.length}`},
+  ];
+}
 const sheetNameFor = cat => cat.replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31);
 
-export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mainSales = null, storeSales = null} = {}) {
+const wholeMonth = ({from, to}) => { const m = monthRange(Number(from.slice(0, 4)), Number(from.slice(5, 7))); return m.from === from && m.to === to; };
+export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mainSales = null, storeSales = null, stockReport = null} = {}) {
   const prod = rawProduction(report);
   const sheets = [summarySheet(report, prod.rows)];
   const allMaterials = new Map();
@@ -253,12 +280,13 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mai
   }
   if (report.unfinished.length) sheets.push(unfinishedSheet(report));
   sheets.push(prod.sheet, rawMaterials(report, stock));
-  if (stock.length) sheets.push(stockSheet(stock, report));
+  if (stock.length) sheets.push(stockSheet(stock, report, stockReport?.closingById));
   if (storeItems?.length) sheets.push(storeSheet(storeItems));
   if (mainSales?.length) sheets.push(mainSalesSheet(mainSales));
   if (storeSales?.length) sheets.push(storeSalesSheet(storeSales));
+  if (stockReport) sheets.push(...stockSheets(stockReport));
   return {
-    filename: `stock_report_${report.from.slice(0, 7)}.xlsx`, type: XLSX_TYPE,
+    filename: `stock_report_${wholeMonth(report) ? report.from.slice(0, 7) : `${report.from}_${report.to}`}.xlsx`, type: XLSX_TYPE,
     sheetNames: sheets.map(s => s.name), body: reportFilesZIP(workbookFiles(sheets)),
   };
 }

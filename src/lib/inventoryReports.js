@@ -19,9 +19,11 @@ export function sumAmounts(values) {
   return sign+(scale?text.replace(/\.?0+$/,''):text);
 }
 export const negative = value => sumAmounts([value])==='0'?'0':String(value).startsWith('-')?String(value).slice(1):'-'+value;
+// One shared formatter: building a new one per row made large reports take seconds.
+const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'});
 export function localDay(value) {
   const date=new Date(value);if(!Number.isFinite(date.getTime()))throw new Error('วันที่ในรายงานไม่ถูกต้อง');
-  return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+  return dayFormat.format(date);
 }
 export function validatePeriod(from,to) {
   for(const s of [from,to])if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw new Error('กรุณาเลือกวันที่ให้ถูกต้อง');

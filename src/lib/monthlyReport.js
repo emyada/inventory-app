@@ -24,8 +24,9 @@ export const shiftMonth = ({year, month}, delta) => {
 const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 export const monthLabel = ({year, month}) => `${THAI_MONTHS[month - 1]} ${year}`;
 
+const timeFormat = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
 export function bangkokTime(value) {
-  const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date(value));
+  const parts = timeFormat.formatToParts(new Date(value));
   return `${parts.find(p => p.type === 'hour').value}:${parts.find(p => p.type === 'minute').value}`;
 }
 const round = value => Math.round(value * 1e6) / 1e6;

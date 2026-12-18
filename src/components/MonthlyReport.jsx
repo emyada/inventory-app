@@ -5,6 +5,8 @@ import {loadAllRequests, localDay} from '../lib/inventoryReports.js';
 import {buildMonthlyReport, currentMonth, lowMaterials, monthLabel, monthRange, shiftMonth} from '../lib/monthlyReport.js';
 import {buildMonthlyWorkbook, buildMasterStockWorkbook} from '../lib/monthlyWorkbook.js';
 import {buildMasterStock, loadMasterStockData} from '../lib/masterStock.js';
+import {loadStockReport, peopleFrom} from '../lib/stockReport.js';
+import {StockReportCard} from './StockReportCard.jsx';
 
 function useLoad(load, deps) {
   const [state, setState] = useState({busy: true, error: null, data: null});
@@ -15,6 +17,8 @@ function useLoad(load, deps) {
 }
 const ALL = '__all__';
 const REPAIR = '__repair__';
+const SALES_LIMIT = 1000;
+const NO_DATES = {from: '', to: '', split: false, whFrom: '', whTo: ''};
 const fmt = n => Number(n).toLocaleString('th-TH', {maximumFractionDigits: 2});
 
 function saveFile({filename, type, body}) {
@@ -30,14 +34,14 @@ export function MonthlyReport({api, revision}) {
   const [ym, setYm] = useState(currentMonth());
   const [picked, setPicked] = useState('');
   const [message, setMessage] = useState('');
+  const [ex, setEx] = useState(NO_DATES);
+  const [downloading, setDownloading] = useState(false);
   const [ms, setMs] = useState({from: '', to: '', busy: false, message: ''});
   const {from, to} = monthRange(ym.year, ym.month);
   const requests = useLoad(() => loadAllRequests(api), [api, revision]);
   // Secondary reads: a failure here only removes that part of the page / workbook.
   const combined = useLoad(() => api.combined_balance(), [api, revision]);
   const store = useLoad(() => api.store_report({date_from: from, date_to: to, timezone: 'Asia/Bangkok'}), [api, revision, from, to]);
-  const sales = useLoad(() => api.store_list_sales({date_from: from, date_to: to, timezone: 'Asia/Bangkok', limit: 1000}), [api, revision, from, to]);
-  const stock = useLoad(() => api.list_materials({include_inactive: false}), [api, revision]);
 
   const report = useMemo(() => {
     if (!requests.data) return null;
@@ -54,14 +58,27 @@ export function MonthlyReport({api, revision}) {
   const active = showAll || showRepair ? null : (shown.find(c => c.name === picked) || shown[0] || null);
   const matTitle = showRepair ? 'ซ่อมและอื่นๆ' : showAll ? 'ทั้งหมด' : active?.name;
   const matRows = showRepair ? report.repairMaterials : showAll ? [...report.materialsAll].sort((a, b) => b.qty - a.qty || a.material.localeCompare(b.material)) : (active?.materials || []);
-  const download = () => {
-    setMessage('');
+  // Empty = follow the month shown above. The warehouse dates follow the production dates until set apart.
+  const exFrom = ex.from || from, exTo = ex.to || to;
+  const whFrom = ex.split ? ex.whFrom || exFrom : exFrom, whTo = ex.split ? ex.whTo || exTo : exTo;
+  const download = async () => {
+    if (exTo < exFrom || whTo < whFrom) { setMessage('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น'); return; }
+    setMessage(''); setDownloading(true);
     try {
-      saveFile(buildMonthlyWorkbook(report, {stock: stock.data || [], storeItems: store.data?.items || null, mainSales: store.data?.main_sales || null, storeSales: (sales.data || []).filter(x => { const d = localDay(x.created_at); return d >= from && d <= to; })}));
-      const missing = [stock.error && 'ลำดับนับสต็อก', (store.error || sales.error) && 'หน้าร้าน'].filter(Boolean);
-      if (missing.length) setMessage(`ไฟล์นี้ไม่มีชีต ${missing.join(' และ ')} เพราะโหลดข้อมูลไม่สำเร็จ`);
+      const storeRange = {date_from: whFrom, date_to: whTo, timezone: 'Asia/Bangkok'};
+      const order = await api.list_materials({include_inactive: false});
+      const [stockReport, storeResult, salesResult] = await Promise.all([
+        loadStockReport(api, whFrom, whTo, {people: peopleFrom(requests.data), order}),
+        api.store_report(storeRange).catch(() => null), api.store_list_sales({...storeRange, limit: SALES_LIMIT}).catch(() => null)]);
+      saveFile(buildMonthlyWorkbook(buildMonthlyReport(requests.data, exFrom, exTo), {stock: order, stockReport,
+        storeItems: storeResult?.items || null, mainSales: storeResult?.main_sales || null,
+        storeSales: (salesResult || []).filter(x => { const d = localDay(x.created_at); return d >= whFrom && d <= whTo; })}));
+      setMessage([!storeResult || !salesResult ? 'ไฟล์นี้ข้อมูลหน้าร้านไม่ครบ เพราะโหลดไม่สำเร็จ' : 'ดาวน์โหลดแล้ว',
+        salesResult?.length >= SALES_LIMIT && `รายการขายหน้าร้านเกิน ${SALES_LIMIT} บิล อาจไม่ครบ ให้เลือกช่วงสั้นลง`].filter(Boolean).join(' · '));
     } catch (e) { setMessage(e.message || 'สร้างไฟล์ไม่สำเร็จ'); }
+    setDownloading(false);
   };
+  const changeMonth = delta => { setYm(shiftMonth(ym, delta)); setEx(NO_DATES); setMessage(''); };
 
   const msFrom = ms.from || from, msTo = ms.to || to;
   const downloadMasterStock = async () => {
@@ -79,9 +96,9 @@ export function MonthlyReport({api, revision}) {
     <div className="mr-top">
       <h2>รายงานสิ้นเดือน</h2>
       <div className="mr-month" role="group" aria-label="เลือกเดือน">
-        <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => setYm(shiftMonth(ym, -1))}>‹</button>
+        <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => changeMonth(-1)}>‹</button>
         <span>{monthLabel(ym)}</span>
-        <button type="button" aria-label="เดือนถัดไป" onClick={() => setYm(shiftMonth(ym, 1))}>›</button>
+        <button type="button" aria-label="เดือนถัดไป" onClick={() => changeMonth(1)}>›</button>
       </div>
     </div>
     <div className="mr-cols">
@@ -141,8 +158,17 @@ export function MonthlyReport({api, revision}) {
           <p className="inv-muted">รวมคลังหลัก + อะไหล่หน้าร้านแล้ว</p>
         </div>
         <div className="mr-card">
-          <button type="button" className="inv-primary mr-download" onClick={download}><Download size={18}/> ดาวน์โหลด Excel</button>
-          <p className="inv-muted">ไฟล์เดียวมีครบ: สรุปการผลิต · วัตถุดิบแยกหมวด · ซ่อมและอื่นๆ · รายการดิบ (มีชื่อผู้เบิก) · ลำดับนับสต็อก · หน้าร้าน · รายการขายหน้าร้าน (ชื่อผู้ขาย วันเวลา) ยอดรวมเป็นสูตร แก้เลขแล้วคำนวณใหม่</p>
+          <div className="inv-filters" role="group" aria-label="ช่วงวันที่ Excel">
+            <label>ตั้งแต่<input type="date" value={exFrom} onChange={e => setEx(x => ({...x, from: e.target.value}))}/></label>
+            <label>ถึง<input type="date" value={exTo} onChange={e => setEx(x => ({...x, to: e.target.value}))}/></label>
+          </div>
+          <label className="mr-split"><input type="checkbox" checked={ex.split} onChange={e => setEx(x => ({...x, split: e.target.checked}))}/> ใช้ช่วงวันที่คลังคนละช่วงกับการผลิต</label>
+          {ex.split && <div className="inv-filters" role="group" aria-label="ช่วงวันที่คลัง">
+            <label>คลังตั้งแต่<input type="date" value={whFrom} onChange={e => setEx(x => ({...x, whFrom: e.target.value}))}/></label>
+            <label>คลังถึง<input type="date" value={whTo} onChange={e => setEx(x => ({...x, whTo: e.target.value}))}/></label>
+          </div>}
+          <button type="button" className="inv-primary mr-download" disabled={downloading} onClick={download}><Download size={18}/> {downloading ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด Excel'}</button>
+          <p className="inv-muted">ไฟล์เดียวมีครบ: สรุปการผลิต · วัตถุดิบแยกหมวด · ซ่อมและอื่นๆ · รายการดิบ (มีชื่อผู้เบิก) · ลำดับนับสต็อก · หน้าร้าน · รายการขายหน้าร้าน (ชื่อผู้ขาย วันเวลา) · สรุปคลัง · รับเข้า · ปรับยอด · ประวัติเข้า-ออก ยอดรวมเป็นสูตร แก้เลขแล้วคำนวณใหม่</p>
           {message && <p role="status">{message}</p>}
         </div>
         <div className="mr-card" aria-label="Master Stock ส่งสำนักงานบัญชี">
@@ -158,5 +184,6 @@ export function MonthlyReport({api, revision}) {
         </div>
       </div>
     </div>
+    <StockReportCard api={api} revision={revision} month={{from, to}}/>
   </section>;
 }
