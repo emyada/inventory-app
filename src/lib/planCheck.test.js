@@ -27,3 +27,20 @@ test('an old copy is reported as stale; no copy yet is not an error', () => {
   assert.equal(buildPlanCheck(data, Date.parse('2026-12-18T14:00:00Z')).stale, true);
   assert.equal(buildPlanCheck({synced_at: null, requests: [], missing: []}).ready, false);
 });
+test('entry check: right, wrong model with a switch target, other technician, unknown, already withdrawn', async () => {
+  const {entryCheck, modelForFamily, planWeek} = await import('./planCheck.js');
+  const me = {code: 'Z14000', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'};
+  const hit = {found: true, model: 'SLP', technician: 'โม', similar: [], withdrawn: null};
+  assert.equal(entryCheck(me, hit).level, 'ok');
+  assert.equal(entryCheck(me, {...hit, technician: ''}).level, 'ok');
+  const glow = entryCheck(me, {...hit, found: false, similar: [{code: 'ZG14000', model: 'SLPG', technician: 'โม'}]});
+  assert.equal(glow.level, 'problem'); assert.equal(glow.family, 'SLPG'); assert.match(glow.text, /Glow \(ZG14000\)/);
+  const models = ['Sleepplug-Glow-ข้างเดียว', 'Sleepplug Glow ตัน', 'Sleepplug Glow', 'Sleepplug'].map((name, id) => ({id, name, category: 'Sleepplug'}));
+  assert.equal(modelForFamily(models, glow.family).name, 'Sleepplug Glow');
+  assert.match(entryCheck(me, {...hit, technician: 'นุ่น'}).text, /นุ่น/);
+  assert.equal(entryCheck({...me, role: 'admin', staffName: 'Mie'}, {...hit, technician: 'นุ่น'}).level, 'ok');
+  assert.equal(entryCheck(me, {...hit, found: false}).level, 'problem');
+  assert.equal(entryCheck(me, {...hit, withdrawn: {order_ref: 'Z14000', staff_name: 'Noon'}}).level, 'blocked');
+  assert.deepEqual(planWeek(0, Date.parse('2026-12-20T16:59:00Z')), {from: '2026-12-14', to: '2026-12-20'});
+  assert.deepEqual(planWeek(0, Date.parse('2026-12-20T17:00:00Z')), {from: '2026-12-21', to: '2026-12-27'});
+});
