@@ -614,3 +614,4 @@
 .inventory-v2 .inv-card.stock-out{background:#FDE7E5;border-color:#C62828}
 .inventory-v2 .inv-card.stock-low .inv-balance{color:#7A5600}
 .inventory-v2 .inv-card.stock-out .inv-balance{color:#B3261E}
+.inventory-v2 .low-top li p.low-front{color:#0B5F58;font-weight:600}
