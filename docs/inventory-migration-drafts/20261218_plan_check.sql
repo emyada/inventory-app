@@ -53,7 +53,8 @@ BEGIN
  PERFORM public.inv_read(ARRAY['admin']);
  IF p_category IS DISTINCT FROM 'Sleepplug' OR p_days IS NULL OR p_days NOT BETWEEN 1 AND 366 OR p_start_number IS NULL THEN RAISE EXCEPTION 'Invalid plan check'; END IF;
  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.created_at DESC),'[]'::jsonb) INTO requests FROM (
-  SELECT t.id,t.order_ref,t.model_name,t.staff_name,t.created_at,(o.code IS NOT NULL) AS found,o.model AS plan_model,o.technician AS plan_technician,
+  SELECT t.id,t.order_ref,t.model_name,t.staff_name,t.created_at,
+   EXISTS(SELECT 1 FROM jsonb_array_elements(t.bom_snapshot) b WHERE NOT coalesce((b->>'picked')::boolean,false)) AS pending,(o.code IS NOT NULL) AS found,o.model AS plan_model,o.technician AS plan_technician,
    CASE WHEN o.code IS NULL THEN (SELECT string_agg(x.code,', ' ORDER BY x.code) FROM plan_check_private.orders x
      WHERE x.category=p_category AND x.number=(substring(t.order_ref FROM '([0-9]{1,6})$'))::integer) END AS similar
   FROM public.transactions t LEFT JOIN plan_check_private.orders o ON o.category=p_category AND o.code=upper(regexp_replace(t.order_ref,'\s','','g'))

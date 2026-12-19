@@ -11,6 +11,19 @@ const HELP = {
   mismatch: `คำขอ ${PLAN_DAYS} วันล่าสุดที่ไม่ตรงกับแผน รวมรายการที่ช่างติ๊กยืนยันแล้วเบิกต่อ`,
 };
 
+// Above the picking queue: names the waiting orders that differ from the plan, so the rest need no check.
+export function PlanQueueNotice({api, revision}) {
+  const [data, setData] = useState(null);
+  useRefreshRead(() => api.plan_check({category: 'Sleepplug', days: PLAN_DAYS, start_number: PLAN_START_NUMBER}), setData, () => setData(null), [api, revision]);
+  const check = useMemo(() => buildPlanCheck(data), [data]);
+  if (!check.ready) return null;
+  const waiting = check.rows.filter(r => r.pending), differ = waiting.filter(r => PROBLEMS.includes(r.status));
+  if (!waiting.length) return null;
+  if (!differ.length) return <p className="plan-ok">✓ Sleepplug ในคิว {waiting.length} ออเดอร์ ไม่มีรายการที่ขัดกับแผน{check.stale ? ' (ข้อมูลแผนไม่ใช่ล่าสุด)' : ''}</p>;
+  return <details className="plan-warn plan-queue" open={differ.length <= 5}><summary>ดูก่อนหยิบ: {differ.length} จาก {waiting.length} ออเดอร์ Sleepplug ไม่ตรงกับแผน</summary>
+    {differ.map(r => <p key={r.id}><strong>{r.order_ref}</strong> {PLAN_STATUS[r.status]} · {r.detail}</p>)}</details>;
+}
+
 // Head only: work missing from the app, and requests that went through although they differ from the plan.
 export function PlanCheckPanel({api, revision}) {
   const [state, setState] = useState({busy: true});
