@@ -1,0 +1,70 @@
+// Compares withdrawal requests with the copy of the Master Plan (order code, model, technician only).
+// Nothing here stops work for good: a mismatch asks the technician to fix it or confirm it.
+// First Sleepplug order number handled in the app; older plan orders are not "missing".
+export const PLAN_START_NUMBER = 13117;
+export const PLAN_DAYS = 60;
+export const STALE_HOURS = 3;
+export const PLAN_STATUS = {
+  notFound: 'ไม่พบรหัสใน Master Plan', model: 'รุ่นไม่ตรง', technician: 'ช่างไม่ตรง', special: 'รุ่นพิเศษ ตรวจเอง',
+  waiting: 'รอข้อมูลรอบถัดไป', noTechnician: 'แผนยังไม่ระบุช่าง', ok: 'ตรง',
+};
+export const PROBLEMS = ['notFound', 'model', 'technician', 'special'];
+
+// Plan name -> app family. ข้างเดียว / ตัน are written after the customer's name in the plan, so only the family is compared.
+const PLAN_MODELS = {SLP: 'SLP', SLPG: 'SLPG', SLPP: 'SLPP', SLPPRO: 'SLPP'};
+const SPECIAL = new Set(['SLPS']);
+const appFamily = name => (/pro/i.test(name) ? 'SLPP' : /glow/i.test(name) ? 'SLPG' : 'SLP');
+const TECHNICIANS = {'ดาลี่': 'daly', 'โม': 'mo', 'ตาล': 'tan', 'นุ่น': 'noon'};
+
+const FAMILY_NAMES = {SLP: 'Sleepplug', SLPG: 'Sleepplug Glow', SLPP: 'Sleepplug PRO'};
+
+// While typing an order, before anything is sent. level: ok | problem (fix or confirm) | blocked (already withdrawn).
+export function entryCheck({code, modelName, staffName, role}, hit) {
+  if (hit.withdrawn) return {code, level: 'blocked', text: `เลขนี้เบิกไปแล้ว โดย ${hit.withdrawn.staff_name} (${hit.withdrawn.order_ref})`};
+  const own = appFamily(modelName || '');
+  if (!hit.found) {
+    const other = (hit.similar || []).find(s => PLAN_MODELS[String(s.model).trim().toUpperCase()] && PLAN_MODELS[String(s.model).trim().toUpperCase()] !== own);
+    if (other) { const family = PLAN_MODELS[String(other.model).trim().toUpperCase()]; return {code, level: 'problem', family, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${FAMILY_NAMES[family]} (${other.code})`}; }
+    return {code, level: 'problem', text: hit.similar?.length ? `ในแผนเขียนเลขนี้เป็น ${hit.similar[0].code}` : 'ไม่พบเลขนี้ในแผน เช็กเลขอีกครั้ง (ออเดอร์ใหม่อาจยังมาไม่ถึง)'};
+  }
+  const status = planStatus({found: true, plan_model: hit.model, plan_technician: hit.technician, model_name: modelName, staff_name: staffName});
+  if (status === 'model') { const family = PLAN_MODELS[String(hit.model).trim().toUpperCase()]; return {code, level: 'problem', family, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${FAMILY_NAMES[family] || hit.model || 'ไม่ได้ระบุรุ่น'}`}; }
+  if (status === 'special') return {code, level: 'problem', text: `รุ่นพิเศษในแผน (${hit.model}) เช็กว่าเลือกรุ่นถูกแล้ว`};
+  // The head may file for anyone, so only technicians are asked about the name.
+  if (status === 'technician' && role !== 'admin') return {code, level: 'problem', text: `คนละช่าง: เลขนี้ในแผนเป็นของ${hit.technician}`};
+  return {code, level: 'ok', text: status === 'noTechnician' ? 'รุ่นตรงกับแผน (แผนยังไม่ระบุช่าง)' : 'ตรงกับแผน'};
+}
+// The plain model of a family (not ข้างเดียว / ตัน / เฉพาะตัว), for the "change model" button.
+export function modelForFamily(models, family) {
+  return models.filter(m => m.category === 'Sleepplug' && appFamily(m.name) === family && !/ข้างเดียว|ตัน|เฉพาะ/.test(m.name)).sort((a, b) => a.name.length - b.name.length)[0] || null;
+}
+// Monday-Sunday week as YYYY-MM-DD, offset 0 = this week in Bangkok.
+export function planWeek(offset = 0, now = Date.now()) {
+  const today = new Date(now + 7 * 3600000);
+  const monday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - (today.getUTCDay() + 6) % 7 + offset * 7);
+  const day = n => new Date(monday + n * 86400000).toISOString().slice(0, 10);
+  return {from: day(0), to: day(6)};
+}
+
+export function planStatus(r, syncedAt) {
+  if (!r.found) return r.similar || Date.parse(r.created_at) <= Date.parse(syncedAt) ? 'notFound' : 'waiting';
+  const model = String(r.plan_model || '').trim().toUpperCase();
+  if (SPECIAL.has(model)) return 'special';
+  if (PLAN_MODELS[model] !== appFamily(r.model_name || '')) return 'model';
+  const technician = String(r.plan_technician || '').trim();
+  if (!technician) return 'noTechnician';
+  if (technician === 'อื่นๆ') return 'ok';
+  return (TECHNICIANS[technician] || technician.toLowerCase()) === String(r.staff_name || '').trim().toLowerCase() ? 'ok' : 'technician';
+}
+export function planDetail(r, status) {
+  if (status === 'notFound') return r.similar ? `ใน Master Plan มีเลขนี้เป็น ${r.similar}` : 'ไม่มีเลขนี้ อาจพิมพ์ผิด';
+  if (status === 'model' || status === 'special') return `แอป: ${r.model_name} · แผน: ${r.plan_model || 'ไม่ได้ระบุ'}`;
+  if (status === 'technician') return `แอป: ${r.staff_name} · แผน: ${r.plan_technician}`;
+  return '';
+}
+export function buildPlanCheck(data, now = Date.now()) {
+  if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: []};
+  const rows = data.requests.map(r => { const status = planStatus(r, data.synced_at); return {...r, status, detail: planDetail(r, status)}; });
+  const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
+  return {ready: true, rows, counts, missing: data.missing, stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
+}

@@ -2,6 +2,7 @@ import {useRefreshRead} from '../hooks/useRefreshRead.js';
 import {StockOverview} from './StockOverview.jsx';
 import {stockAlert,stockSummary} from '../lib/lowStock.js';
 import {Overflow} from './InventoryUI.jsx';
+import {PlanCheckPanel,PlanQueueNotice} from './PlanCheckPanel.jsx';
 import {InventorySimulation} from './InventorySimulation.jsx';
 import React, {useCallback, useState} from 'react';
 import {Search, Plus, PackagePlus, Pencil, AlertTriangle} from 'lucide-react';
@@ -57,7 +58,7 @@ async function queueRows(api) {
 }
 export function SupervisorRequests(props) {
  const [view,setView]=useState('queue');
- return <section><h2>จัดการคำขอ</h2><nav className="inv-subnav" aria-label="มุมมองหัวหน้า">{[['queue','คิวหยิบ'],['all','คำขอทั้งหมด']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</nav>{view==='queue'?<PickQueuePanel key={view} api={props.api} role={props.role} revision={props.revision} onAction={props.onAction} actionBusy={props.actionBusy}/>:<RequestsPanel key={view} {...props} queue={false}/>}</section>;
+ return <section><h2>จัดการคำขอ</h2><nav className="inv-subnav" aria-label="มุมมองหัวหน้า">{[['queue','คิวหยิบ'],['all','คำขอทั้งหมด'],['plan','ตรวจกับ Master Plan']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</nav>{view==='queue'?<><PlanQueueNotice api={props.api} revision={props.revision}/><PickQueuePanel key={view} api={props.api} role={props.role} revision={props.revision} onAction={props.onAction} actionBusy={props.actionBusy}/></>:view==='plan'?<PlanCheckPanel api={props.api} revision={props.revision}/>:<RequestsPanel key={view} {...props} queue={false}/>}</section>;
 }
 export function RequestsPanel({api,role,userId,queue=false,revision,onAction,actionBusy,createBlocked=false}) {
   const state=useRead(useCallback(()=>queue?queueRows(api):loadAllRequests(api),[api,queue]),revision);const [search,setSearch]=useState('');const [status,setStatus]=useState('');const [page,setPage]=useState(0);

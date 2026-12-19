@@ -2,6 +2,7 @@ import {ReferenceHistory} from './ReferenceHistory.jsx';
 import {attachRequestSettings,previewReference,requestReferenceContract} from '../lib/requestReferences.js';
 import {entryPairWarning} from '../lib/ciemPairing.js';
 import {MultiOrderDraft} from './MultiOrderDraft.jsx';
+import {PlanEntryNotice,usePlanEntry} from './PlanEntryNotice.jsx';
 import {cancellationReasons,cancellationReason,hasIssuedStock,restorationWarning} from '../lib/inventoryCancellation.js';
 import {InventoryOrderConfirmation} from './InventoryOrderConfirmation.jsx';
 import {PickGroupConfirmation} from './PickGroupConfirmation.jsx';
@@ -56,8 +57,11 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
     return()=>{active=false;clearTimeout(timer);};},[api,models,modelId,orderRef,repair,task.kind,workMode]);
   const pairWarn=(()=>{const m=models.find(x=>x.id===modelId);if(repair||task.kind!=='create'||m?.category!=='CIEM'||!orderRef.trim())return null;try{return entryPairWarning(previewReference(m,orderRef,{workMode}).canonical,m.work_kind==='supplemental',peers);}catch(e){return null;}})();
   const [pickRound]=useState(()=>{try{return {groups:task.kind==='pick'?buildPickRound((task.rows||[task.row]).filter(Boolean)):[]};}catch(e){return {groups:[],error:e.message};}});
+  const model=models.find(m=>m.id===modelId);
+  const plan=usePlanEntry(api,{model:task.kind==='create'&&!repair?model:null,role,staffName:profile?.full_name,refs:multiMode?multiRows.map(r=>r.order_ref):batchMode?[...batchRefs,batchDraft]:[orderRef]});
   function submit(e){e.preventDefault();if(operationRef.current||batch)return;
     try{
+      if(plan.problem)throw new Error(plan.problem);
 
       if(task.kind==='create'&&multiMode&&!repair){
        if(!multiReviewed)throw new Error('กรุณาตรวจทุกรายการก่อนส่ง');
@@ -79,7 +83,7 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
     }catch(e){setError(workflowError(e));}
   }
   const locked=(task.kind==='create'&&createBlocked)||Boolean(operation)||Boolean(batch)||catalogLoading||previewLoading||Boolean(catalogError);
-  return <section className="inv-form"><ModalHeader title={task.kind==='create'?'ยื่นคำขอเบิก':task.kind==='pick'?'ยืนยันหยิบ':issued?'ยกเลิกและคืนเต็มจำนวน':'ยกเลิกคำขอ'} onClose={onClose} busy={sending}/>{task.kind==='create'&&task.continued_from&&<p className="inv-muted" role="status">ทำต่อจากคำขอเดิม {task.continued_from} (ปิดแบบไม่สำเร็จ) · ระบบตัดวัตถุดิบใหม่ตามปกติ</p>}{task.kind==='create'&&!repair&&task.model&&<div className="inv-model-summary"><strong>{task.model.name}</strong><span>{task.model.category}</span></div>}
+  return <section className="inv-form"><ModalHeader title={task.kind==='create'?'ยื่นคำขอเบิก':task.kind==='pick'?'ยืนยันหยิบ':issued?'ยกเลิกและคืนเต็มจำนวน':'ยกเลิกคำขอ'} onClose={onClose} busy={sending}/>{task.kind==='create'&&task.continued_from&&<p className="inv-muted" role="status">ทำต่อจากคำขอเดิม {task.continued_from} (ปิดแบบไม่สำเร็จ) · ระบบตัดวัตถุดิบใหม่ตามปกติ</p>}{task.kind==='create'&&!repair&&task.model&&<div className="inv-model-summary"><strong>{(model||task.model).name}</strong><span>{(model||task.model).category}</span></div>}
     <p className="inv-muted">ผู้รับผิดชอบ: {profile?.full_name||'บัญชีที่เข้าสู่ระบบ'}</p>
     {(catalogLoading||previewLoading)&&<p role="status">กำลังโหลดข้อมูล…</p>}{catalogError&&<p role="alert">{catalogError} กรุณาปิดแล้วเปิดใหม่</p>}
     <form onSubmit={submit}><fieldset disabled={locked}>
@@ -103,7 +107,8 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
       {task.kind==='cancel'&&<><p>{task.row.order_ref} · {task.row.model_name}</p><label>เหตุผล<select required value={reasonCode} onChange={e=>setReasonCode(e.target.value)}><option value="">เลือกเหตุผล</option>{cancellationReasons.map(r=><option key={r.value} value={r.value}>{r.label}</option>)}</select></label><label>รายละเอียดเพิ่มเติม (ไม่บังคับ)<textarea value={note} onChange={e=>setNote(e.target.value)}/></label>
         {issued&&<><h3>ยอดที่จะคืนเข้าคลังเต็มจำนวน</h3>{returns.map(r=><p key={r.id}>{r.name} +{r.qty} {r.unit}</p>)}<p role="note">{restorationWarning}</p><label><input required type="checkbox" checked={confirmedReturn} onChange={e=>setConfirmedReturn(e.target.checked)}/> รับทราบการคืนยอดบัญชีและความเสี่ยงที่ยอดอาจต่างจากวัสดุจริง</label></>}
       </>}
-      <button className="inv-primary" type="submit" disabled={task.kind==='pick'&&!selected.length}>{task.kind==='create'?'ยืนยันคำขอเบิก':task.kind==='pick'?'ยืนยันหยิบ':'ยืนยันยกเลิก'}</button>
+      <PlanEntryNotice plan={plan} models={models} onSwitch={!multiMode&&!batchMode?m=>setModelId(m.id):null}/>
+      <button className="inv-primary" type="submit" disabled={(task.kind==='pick'&&!selected.length)||plan.checking}>{plan.checking?'กำลังตรวจเลขกับแผน…':task.kind==='create'?'ยืนยันคำขอเบิก':task.kind==='pick'?'ยืนยันหยิบ':'ยืนยันยกเลิก'}</button>
     </fieldset></form>
     {batch&&<BatchResult batch={batch}/>}{error&&<p role="alert">{error}</p>}{operation&&<OperationResult operation={operation} onFailure={e=>{operationRef.current=null;setOperation(null);setError(workflowError(e));}} onSuccess={()=>{setDone(true);onSuccess();}}/>}
     {operation&&!done&&!sending&&<button onClick={onClose}>ตรวจสอบรายการค้าง</button>}

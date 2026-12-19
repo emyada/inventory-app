@@ -61,6 +61,8 @@ export const readParameters = Object.freeze({
   store_list_channels: '',
   list_feedback: 'status limit',
   combined_balance: '',
+  plan_check: 'category days start_number',
+  plan_lookup: 'category codes',
 });
 function parameters(allowed, input) {
   if (!input || Array.isArray(input) || typeof input !== 'object') throw new Error('RPC input must be an object');

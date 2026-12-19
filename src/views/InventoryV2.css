@@ -240,7 +240,8 @@
   min-height: 44px; border-radius: 12px; padding: 9px 16px; font-weight: 600; background: #fff; color: var(--inv-accent-dark);
   border: 1.5px solid #CFC9BA; transition: background .12s, border-color .12s;
 }
-.inventory-v2 button:hover:not(:disabled) { border-color: var(--inv-accent); background: #EEF6F4; }
+/* A selected button keeps its own background: white text on the pale hover colour was unreadable. */
+.inventory-v2 button:hover:not(:disabled):where(:not([aria-pressed="true"])) { border-color: var(--inv-accent); background: #EEF6F4; }
 .inventory-v2 button[aria-pressed="true"] { background: var(--inv-accent); color: #fff; border-color: var(--inv-accent); }
 .inventory-v2 button[type="submit"],.inventory-v2 .inv-primary { background: var(--inv-accent); color: #fff; border-color: var(--inv-accent); }
 .inventory-v2 button[type="submit"]:hover:not(:disabled),.inventory-v2 .inv-primary:hover:not(:disabled) { background: var(--inv-accent-dark); border-color: var(--inv-accent-dark); }
@@ -591,3 +592,11 @@
 .inventory-v2 .mr-split{display:flex;align-items:center;gap:8px;margin:4px 0 12px;font-size:14px}
 .inventory-v2 .mr-split input{width:auto;min-height:0;margin:0}
 .inventory-v2 .mr-stock{min-width:0}
+.inventory-v2 .plan-ok{color:var(--inv-accent-dark);background:#E8F4F1;border-radius:10px;padding:10px 12px;margin:10px 0}
+.inventory-v2 .plan-warn[role="alert"],.inventory-v2 details.plan-queue{color:var(--inv-warn);background:var(--inv-warn-bg);border-left:4px solid #D98A1E;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+.inventory-v2 .plan-warn.blocked[role="alert"]{color:var(--inv-danger);background:#FDECEA;border-left-color:var(--inv-danger)}
+.inventory-v2 .plan-warn p{margin:4px 0;color:inherit}
+.inventory-v2 .plan-warn label{display:flex;align-items:center;gap:8px;margin-top:8px;color:inherit}
+.inventory-v2 .plan-warn input{width:auto;min-height:0;margin:0}
+.inventory-v2 .plan-week{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}
+.inventory-v2 .plan-older{color:var(--inv-danger)}
