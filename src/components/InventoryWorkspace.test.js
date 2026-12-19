@@ -81,9 +81,7 @@ test('offline component render: role navigation, report detail and modal contrac
   for(const role of ['admin','purchasing']) {
    const stock=renderToStaticMarkup(React.createElement(MaterialsPanel,{api:{},role,revision:0,onAction:()=>{}}));
    assert.ok(stock.includes('คลังวัตถุดิบ'));
-   assert.ok(stock.includes('เครื่องคำนวณจำลอง Using / Used (ไม่เปลี่ยนสต็อก)'));
-   assert.ok(stock.includes('aria-label="เครื่องคำนวณจำลองสต็อก"'));
-   assert.ok(stock.includes('Used: ใช้ไปแล้ว ไม่บวกกลับ'));
+   assert.ok(!stock.includes('เครื่องคำนวณจำลอง'));
   }
   const staffStock=renderToStaticMarkup(React.createElement(MaterialsPanel,{api:{},role:'staff',onAction:()=>{}}));
   assert.ok(!staffStock.includes('aria-label="เครื่องคำนวณจำลองสต็อก"'));

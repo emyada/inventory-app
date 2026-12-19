@@ -28,7 +28,7 @@ test('low stock states render for authorized material viewers without changing w
   for(const role of ['admin','purchasing']){
    const props={api:{},role,actionBusy:false,createBlocked:true,onAction:()=>{}};
    const html=renderToStaticMarkup(React.createElement(MaterialsPanel,props));
-   assert.ok(html.includes('Test material'));assert.ok(html.includes('หมดสต็อก'));assert.ok(html.includes('ยังไม่ตั้งค่า / ค่าไม่ถูกต้อง'));assert.ok(html.includes('ต้องเติม: หมด'));assert.ok(html.indexOf('low-top')<html.indexOf('คลังวัตถุดิบ'));assert.ok(!html.includes('เฉพาะหมด / ใกล้หมด'));assert.ok(html.includes('เครื่องคำนวณจำลอง')); 
+   assert.ok(html.includes('Test material'));assert.ok(html.includes('หมดสต็อก'));assert.ok(html.includes('ยังไม่ตั้งค่า / ค่าไม่ถูกต้อง'));assert.ok(html.includes('ต้องเติม: หมด'));assert.ok(html.indexOf('low-top')<html.indexOf('คลังวัตถุดิบ'));assert.ok(!html.includes('เฉพาะหมด / ใกล้หมด'));assert.ok(!html.includes('เครื่องคำนวณจำลอง')); 
    assert.equal(html.includes('Bulk Receiving'),role==='admin');
    assert.doesNotMatch(button(html,'รับเข้า'),/disabled/);
    const busy=renderToStaticMarkup(React.createElement(MaterialsPanel,{...props,actionBusy:true}));
