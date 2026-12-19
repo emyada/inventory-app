@@ -2,6 +2,8 @@
 // Nothing here stops work for good: a mismatch asks the technician to fix it or confirm it.
 // First Sleepplug order number handled in the app; older plan orders are not "missing".
 export const PLAN_START_NUMBER = 13117;
+// The app went live in November; work finished earlier was withdrawn on paper.
+export const PLAN_FINISHED_FROM = '2026-11-01';
 export const PLAN_DAYS = 60;
 export const STALE_HOURS = 3;
 export const PLAN_STATUS = {
@@ -63,8 +65,11 @@ export function planDetail(r, status) {
   return '';
 }
 export function buildPlanCheck(data, now = Date.now()) {
-  if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: []};
+  if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: [], cancelled: []};
   const rows = data.requests.map(r => { const status = planStatus(r, data.synced_at); return {...r, status, detail: planDetail(r, status)}; });
   const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
-  return {ready: true, rows, counts, missing: data.missing, stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
+  const missing = data.missing.filter(m => !m.finished_on || m.finished_on >= PLAN_FINISHED_FROM);
+  // In the plan a finished date without a technician means the customer cancelled, so nothing has to be withdrawn.
+  const isCancelled = m => Boolean(m.finished_on) && !String(m.technician || '').trim();
+  return {ready: true, rows, counts, missing: missing.filter(m => !isCancelled(m)), cancelled: missing.filter(isCancelled), stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
 }

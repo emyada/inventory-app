@@ -57,6 +57,7 @@ export function PlanCheckPanel({api, revision}) {
     {view === 'finished' && <div className="plan-week"><button type="button" aria-label="สัปดาห์ก่อน" onClick={() => setOffset(offset - 1)}>‹</button><strong>{offset === 0 ? 'สัปดาห์นี้ ' : ''}{day(week.from)} – {day(week.to)}</strong><button type="button" aria-label="สัปดาห์ถัดไป" disabled={offset >= 0} onClick={() => setOffset(offset + 1)}>›</button>
       {older > 0 && <span className="plan-older">ค้างจากสัปดาห์ก่อนหน้า {older} ออเดอร์</span>}</div>}
     <div className="inv-filters"><label>ค้นหา<input value={search} placeholder="ออเดอร์ / รุ่น / ช่าง" onChange={e => setSearch(e.target.value)}/></label></div>
+    {view === 'finished' && check.cancelled.length > 0 && <details className="inv-muted"><summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก {check.cancelled.length} รายการ (มีวันที่เสร็จ แต่ไม่มีชื่อช่าง)</summary>{check.cancelled.map(m => `${m.code} (${day(m.finished_on)})`).join(', ')}</details>}
     <ReportTable key={`${view}|${offset}|${search}`} rows={rows} columns={columns}/>
   </section>;
 }
