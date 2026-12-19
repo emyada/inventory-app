@@ -87,7 +87,8 @@ function LegacyWorkflowForm({task,api,role,userId,profile,onClose,onSuccess,crea
     <p className="inv-muted">ผู้รับผิดชอบ: {profile?.full_name||'บัญชีที่เข้าสู่ระบบ'}</p>
     {(catalogLoading||previewLoading)&&<p role="status">กำลังโหลดข้อมูล…</p>}{catalogError&&<p role="alert">{catalogError} กรุณาปิดแล้วเปิดใหม่</p>}
     <form onSubmit={submit}><fieldset disabled={locked}>
-      {task.kind==='create'&&!repair&&modelId&&<button type="button" aria-pressed={multiMode} onClick={()=>{setMultiMode(v=>!v);setMultiReviewed(false);}}>หลายออเดอร์ (รุ่นนี้)</button>}
+      {/* Sleepplug has its own quicker way to add many orders below; both send one request per order. */}
+      {task.kind==='create'&&!repair&&modelId&&(multiMode||model?.category!=='Sleepplug')&&<button type="button" aria-pressed={multiMode} onClick={()=>{setMultiMode(v=>!v);setMultiReviewed(false);}}>หลายออเดอร์ (รุ่นนี้)</button>}
       {task.kind==='create'&&multiMode&&!repair&&<MultiOrderDraft rows={multiRows} onChange={setMultiRows} models={models} model={models.find(m=>m.id===modelId)} reviewed={multiReviewed} onReviewedChange={setMultiReviewed}/>}
       {task.kind==='create'&&(!multiMode||repair)&&<>{repair&&<p>ซ่อมและอื่นๆ</p>}
         {!repair&&models.find(m=>m.id===modelId)?.category==='Sleepplug'&&<button type="button" aria-pressed={batchMode} onClick={()=>setBatchMode(v=>!v)}>เพิ่มหลายออเดอร์พร้อมกัน</button>}

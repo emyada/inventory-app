@@ -600,3 +600,17 @@
 .inventory-v2 .plan-warn input{width:auto;min-height:0;margin:0}
 .inventory-v2 .plan-week{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}
 .inventory-v2 .plan-older{color:var(--inv-danger)}
+.inventory-v2 .low-top{margin:0 0 20px;padding:14px 16px;border:1px solid #E8C35A;border-radius:14px;background:#FFF8E1}
+.inventory-v2 .low-top h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;color:#7A5600}
+.inventory-v2 .low-top ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px}
+.inventory-v2 .low-top li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;border-left:5px solid #E0A800;background:#FFEFB8}
+.inventory-v2 .low-top li.out{border-left-color:#C62828;background:#FCDAD7}
+.inventory-v2 .low-top li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.inventory-v2 .low-top li p{margin:2px 0 0;font-size:13px}
+.inventory-v2 .low-top .store-level{margin:0;white-space:nowrap}
+.inventory-v2 .low-top .store-level.low{background:#8A6100}
+.inventory-v2 .low-top li button{margin:0;white-space:nowrap}
+.inventory-v2 .inv-card.stock-low{background:#FFF6D6;border-color:#E0A800}
+.inventory-v2 .inv-card.stock-out{background:#FDE7E5;border-color:#C62828}
+.inventory-v2 .inv-card.stock-low .inv-balance{color:#7A5600}
+.inventory-v2 .inv-card.stock-out .inv-balance{color:#B3261E}

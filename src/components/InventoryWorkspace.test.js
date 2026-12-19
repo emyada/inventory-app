@@ -72,6 +72,7 @@ test('offline component render: role navigation, report detail and modal contrac
    assert.ok(normal.includes('Selected'));assert.ok(!normal.includes('<select'));assert.ok(normal.includes('aria-label="ปิด"'));
    assert.ok(!normal.includes('type="checkbox"'));assert.ok(!normal.includes('ซ่อมและอื่นๆ'));
    assert.equal(normal.includes('เพิ่มหลายออเดอร์พร้อมกัน'),category==='Sleepplug');
+   assert.equal(normal.includes('หลายออเดอร์ (รุ่นนี้)'),category!=='Sleepplug');
   }
   const repair=renderToStaticMarkup(React.createElement(InventoryWorkflowForm,{task:{kind:'create',repair:true},api:{},role:'staff',profile:{},onClose:()=>{},onSuccess:()=>{}}));
   assert.ok(repair.includes('ซ่อมและอื่นๆ'));assert.ok(repair.includes('เพิ่มวัตถุดิบ'));assert.ok(!repair.includes('เพิ่มหลายออเดอร์พร้อมกัน'));
