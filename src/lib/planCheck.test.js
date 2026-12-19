@@ -50,3 +50,11 @@ test('missing work leaves out cancelled orders (finished, no technician) and wor
   assert.deepEqual(c.missing.map(x => x.code), ['Z1', 'Z6']);
   assert.deepEqual(c.cancelled.map(x => x.code), ['Z2', 'Z3']);
 });
+test('a cancelled order is warned about before withdrawal and in the queue, also for the head', async () => {
+  const {entryCheck} = await import('./planCheck.js');
+  const hit = {found: true, model: 'SLP', technician: '', finished_on: '2026-11-21', similar: [], withdrawn: null};
+  for (const role of ['staff', 'admin']) { const c = entryCheck({code: 'Z13535', modelName: 'Sleepplug', staffName: 'Mo', role}, hit); assert.equal(c.level, 'problem'); assert.match(c.text, /ยกเลิก/); }
+  assert.equal(entryCheck({code: 'Z1', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'}, {...hit, finished_on: null}).level, 'ok');
+  assert.equal(entryCheck({code: 'Z1', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'}, {...hit, technician: 'โม'}).level, 'ok');
+  assert.equal(planStatus(r({plan_technician: '', finished_on: '2026-11-21'}), at), 'cancelled');
+});

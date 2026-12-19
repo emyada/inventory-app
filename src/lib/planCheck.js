@@ -7,10 +7,10 @@ export const PLAN_FINISHED_FROM = '2026-11-01';
 export const PLAN_DAYS = 60;
 export const STALE_HOURS = 3;
 export const PLAN_STATUS = {
-  notFound: 'ไม่พบรหัสใน Master Plan', model: 'รุ่นไม่ตรง', technician: 'ช่างไม่ตรง', special: 'รุ่นพิเศษ ตรวจเอง',
+  notFound: 'ไม่พบรหัสใน Master Plan', cancelled: 'อาจถูกยกเลิก', model: 'รุ่นไม่ตรง', technician: 'ช่างไม่ตรง', special: 'รุ่นพิเศษ ตรวจเอง',
   waiting: 'รอข้อมูลรอบถัดไป', noTechnician: 'แผนยังไม่ระบุช่าง', ok: 'ตรง',
 };
-export const PROBLEMS = ['notFound', 'model', 'technician', 'special'];
+export const PROBLEMS = ['notFound', 'cancelled', 'model', 'technician', 'special'];
 
 // Plan name -> app family. ข้างเดียว / ตัน are written after the customer's name in the plan, so only the family is compared.
 const PLAN_MODELS = {SLP: 'SLP', SLPG: 'SLPG', SLPP: 'SLPP', SLPPRO: 'SLPP'};
@@ -18,6 +18,8 @@ const SPECIAL = new Set(['SLPS']);
 const appFamily = name => (/pro/i.test(name) ? 'SLPP' : /glow/i.test(name) ? 'SLPG' : 'SLP');
 const TECHNICIANS = {'ดาลี่': 'daly', 'โม': 'mo', 'ตาล': 'tan', 'นุ่น': 'noon'};
 
+// In the plan a finished date without a technician means the customer cancelled.
+const isCancelled = m => Boolean(m.finished_on) && !String(m.technician || '').trim();
 const FAMILY_NAMES = {SLP: 'Sleepplug', SLPG: 'Sleepplug Glow', SLPP: 'Sleepplug PRO'};
 
 // While typing an order, before anything is sent. level: ok | problem (fix or confirm) | blocked (already withdrawn).
@@ -29,7 +31,8 @@ export function entryCheck({code, modelName, staffName, role}, hit) {
     if (other) { const family = PLAN_MODELS[String(other.model).trim().toUpperCase()]; return {code, level: 'problem', family, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${FAMILY_NAMES[family]} (${other.code})`}; }
     return {code, level: 'problem', text: hit.similar?.length ? `ในแผนเขียนเลขนี้เป็น ${hit.similar[0].code}` : 'ไม่พบเลขนี้ในแผน เช็กเลขอีกครั้ง (ออเดอร์ใหม่อาจยังมาไม่ถึง)'};
   }
-  const status = planStatus({found: true, plan_model: hit.model, plan_technician: hit.technician, model_name: modelName, staff_name: staffName});
+  const status = planStatus({found: true, plan_model: hit.model, plan_technician: hit.technician, finished_on: hit.finished_on, model_name: modelName, staff_name: staffName});
+  if (status === 'cancelled') return {code, level: 'problem', text: 'ออเดอร์นี้อาจถูกยกเลิก (แผนลงวันที่เสร็จ แต่ไม่มีชื่อช่าง) เช็กก่อนเบิก'};
   if (status === 'model') { const family = PLAN_MODELS[String(hit.model).trim().toUpperCase()]; return {code, level: 'problem', family, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${FAMILY_NAMES[family] || hit.model || 'ไม่ได้ระบุรุ่น'}`}; }
   if (status === 'special') return {code, level: 'problem', text: `รุ่นพิเศษในแผน (${hit.model}) เช็กว่าเลือกรุ่นถูกแล้ว`};
   // The head may file for anyone, so only technicians are asked about the name.
@@ -50,6 +53,7 @@ export function planWeek(offset = 0, now = Date.now()) {
 
 export function planStatus(r, syncedAt) {
   if (!r.found) return r.similar || Date.parse(r.created_at) <= Date.parse(syncedAt) ? 'notFound' : 'waiting';
+  if (isCancelled({finished_on: r.finished_on, technician: r.plan_technician})) return 'cancelled';
   const model = String(r.plan_model || '').trim().toUpperCase();
   if (SPECIAL.has(model)) return 'special';
   if (PLAN_MODELS[model] !== appFamily(r.model_name || '')) return 'model';
@@ -60,6 +64,7 @@ export function planStatus(r, syncedAt) {
 }
 export function planDetail(r, status) {
   if (status === 'notFound') return r.similar ? `ใน Master Plan มีเลขนี้เป็น ${r.similar}` : 'ไม่มีเลขนี้ อาจพิมพ์ผิด';
+  if (status === 'cancelled') return 'แผนลงวันที่เสร็จ แต่ไม่มีชื่อช่าง';
   if (status === 'model' || status === 'special') return `แอป: ${r.model_name} · แผน: ${r.plan_model || 'ไม่ได้ระบุ'}`;
   if (status === 'technician') return `แอป: ${r.staff_name} · แผน: ${r.plan_technician}`;
   return '';
@@ -69,7 +74,5 @@ export function buildPlanCheck(data, now = Date.now()) {
   const rows = data.requests.map(r => { const status = planStatus(r, data.synced_at); return {...r, status, detail: planDetail(r, status)}; });
   const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
   const missing = data.missing.filter(m => !m.finished_on || m.finished_on >= PLAN_FINISHED_FROM);
-  // In the plan a finished date without a technician means the customer cancelled, so nothing has to be withdrawn.
-  const isCancelled = m => Boolean(m.finished_on) && !String(m.technician || '').trim();
   return {ready: true, rows, counts, missing: missing.filter(m => !isCancelled(m)), cancelled: missing.filter(isCancelled), stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
 }
