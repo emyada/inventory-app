@@ -205,30 +205,54 @@ function storeSheet(items) {
   });
   return {name: 'หน้าร้าน', widths: [36, 14, 8, 10, 16, 14, 10, 12, 10, 10, 12], rows};
 }
-// Main store + storefront on the same end date, for the company forecast. The main column follows the
-// count typed in the count sheet (system balance when none); finished sets are listed apart because
-// their materials have already left the main store.
-const COUNT = 'ลำดับนับสต็อก';
-export function combinedSheet(stock, items, balances = null) {
-  const closing = r => round(Number(r.closing ?? 0));
+// Main store + storefront (loose parts and the parts inside finished sets) on the same end date, for
+// the company forecast. Typed counts win over system balances: the main count comes from the count
+// sheet, the set count from the breakdown sheet. recipes: model id -> [{material_id, name, unit, qty}].
+const COUNT = 'ลำดับนับสต็อก', SETS = 'ย่อยชุดสำเร็จรูป';
+const exact = ref => `SUBSTITUTE(${ref},"*","~*")`;   // names such as 75*155 are not wildcards
+const closingOf = r => round(Number(r.closing ?? 0));
+function setsSheet(sets, recipes) {
+  const lines = sets.flatMap(s => {
+    const bom = recipes.get(s.item_id) || [];
+    return bom.length ? bom.map(b => ({set: s, ...b})) : closingOf(s) ? [{set: s, none: true}] : [];
+  });
+  const rows = [['ชุดสำเร็จรูป', 'หน่วย', 'คงเหลือ (ระบบ)'].map(H).concat({t: 'นับจริง (กรอก)', s: 7}, H('ใช้คำนวณ'), null, ['ย่อยจากชุด', 'วัตถุดิบ', 'ใช้ต่อชุด', 'รวม', 'หน่วย'].map(H))];
+  for (let i = 0; i < Math.max(sets.length, lines.length); i++) {
+    const n = i + 2, s = sets[i], l = lines[i];
+    const left = s ? [T(s.name), T(s.unit), N(closingOf(s)), B(6), F(`IF(D${n}="",C${n},D${n})`, closingOf(s))] : Array(5).fill(null);
+    const right = !l ? [] : l.none ? [T(l.set.name), T('ยังไม่มีสูตร จึงย่อยไม่ได้', 4)]
+      : [T(l.set.name), T(l.name), N(l.qty), F(`I${n}*INDEX($E:$E,MATCH(${exact(`G${n}`)},$A:$A,0))`, round(l.qty * closingOf(l.set))), T(l.unit)];
+    rows.push([...left, null, ...right]);
+  }
+  return {name: SETS, widths: [28, 8, 15, 15, 12, 3, 28, 44, 10, 10, 8], rows};
+}
+export function combinedSheets(stock, items, recipes, balances = null) {
+  const sets = items.filter(r => r.item_kind === 'model');
   const store = new Map(items.filter(r => r.item_kind === 'material').map(r => [r.item_id, r]));
+  const inSets = new Map(), others = new Map();
   const known = new Set(stock.map(m => m.id));
-  const rows = [['วัตถุดิบ', 'หน่วย', 'คลังหลัก', 'หน้าร้าน (ระบบ)'].map(H).concat({t: 'หน้าร้าน นับจริง (กรอก)', s: 7}, H('รวม 2 คลัง'))];
-  const add = (name, unit, main, mainCell, front) => {
-    const n = rows.length + 1;
-    rows.push([T(name), T(unit), mainCell(n), N(front), B(6), F(`IF(C${n}="","",C${n}+IF(E${n}="",D${n},E${n}))`, main === null ? '' : round(main + front))]);
+  for (const s of sets) for (const b of recipes.get(s.item_id) || []) {
+    inSets.set(b.material_id, round((inSets.get(b.material_id) || 0) + b.qty * closingOf(s)));
+    if (!known.has(b.material_id) && closingOf(s)) others.set(b.material_id, b);
+  }
+  for (const r of store.values()) if (!known.has(r.item_id) && closingOf(r)) others.set(r.item_id, r);
+  const rows = [['วัตถุดิบ', 'หน่วย', 'คลังหลัก', 'หน้าร้าน: อะไหล่ (ระบบ)'].map(H).concat({t: 'หน้าร้าน: อะไหล่ นับจริง (กรอก)', s: 7}, H('หน้าร้าน: อยู่ในชุด'), H('รวมทั้งหมด'))];
+  const add = (id, name, unit, main, mainCell) => {
+    const n = rows.length + 1, front = store.has(id) ? closingOf(store.get(id)) : 0, packed = inSets.get(id) || 0;
+    rows.push([T(name), T(unit), mainCell(n), N(front), B(6), sets.length ? F(`SUMIF(${q(SETS)}!$H:$H,${exact(`A${n}`)},${q(SETS)}!$J:$J)`, packed) : N(0),
+      F(`IF(C${n}="","",C${n}+IF(E${n}="",D${n},E${n})+F${n})`, main === null ? '' : round(main + front + packed))]);
   };
   for (const m of stock) {
     const main = !balances ? Number(m.qty) : balances.get(m.id) === null ? null : balances.get(m.id) ?? 0;
-    const at = (col, n) => `INDEX(${q(COUNT)}!$${col}:$${col},MATCH(SUBSTITUTE(A${n},"*","~*"),${q(COUNT)}!$A:$A,0))`;
-    add(m.name, m.unit, main, n => F(`IF(${at('D', n)}="",${main === null ? '""' : at('C', n)},${at('D', n)})`, main ?? ''), store.has(m.id) ? closing(store.get(m.id)) : 0);
+    const at = (col, n) => `INDEX(${q(COUNT)}!$${col}:$${col},MATCH(${exact(`A${n}`)},${q(COUNT)}!$A:$A,0))`;
+    add(m.id, m.name, m.unit, main, n => F(`IF(${at('D', n)}="",${main === null ? '""' : at('C', n)},${at('D', n)})`, main ?? ''));
   }
   // Switched-off materials that still sit at the storefront: shown, with the main column left to fill.
-  for (const r of store.values()) if (!known.has(r.item_id) && closing(r)) add(r.name, r.unit, null, () => B(6), closing(r));
-  rows.push([], [T('รวม 2 คลัง = ยอดที่ใช้ทำ forecast · คลังหลักดึงจากยอดนับจริงในชีทลำดับนับสต็อก ถ้ายังไม่กรอกใช้ยอดในระบบ', 4)], [T('ช่องสีฟ้ากรอกเอง ถ้าเว้นว่างใช้ยอดในระบบ')]);
-  const sets = items.filter(r => r.item_kind === 'model' && closing(r));
-  if (sets.length) rows.push([], ['ชุดสำเร็จรูปหน้าร้าน (ไม่รวมในยอดวัตถุดิบด้านบน)', 'หน่วย', 'คงเหลือ'].map(H), ...sets.map(r => [T(r.name), T(r.unit), N(closing(r))]));
-  return {name: 'ยอดรวม 2 คลัง', widths: [48, 8, 14, 16, 24, 14], rows};
+  for (const [id, r] of others) add(id, r.name, r.unit, null, () => B(6));
+  rows.push([], [T('รวมทั้งหมด = คลังหลัก + อะไหล่หน้าร้าน + ที่อยู่ในชุดสำเร็จรูป', 4)], [T('คลังหลักดึงจากยอดนับจริงในชีทลำดับนับสต็อก · จำนวนชุดแก้ได้ในชีทย่อยชุดสำเร็จรูป · ช่องสีฟ้าที่เว้นว่างใช้ยอดในระบบ')]);
+  const missing = sets.filter(s => closingOf(s) && !recipes.get(s.item_id)?.length).map(s => s.name);
+  if (missing.length) rows.push([T(`ยังไม่รวมชุดที่ไม่มีสูตร: ${missing.join(', ')}`, 4)]);
+  return [{name: 'ยอดรวม 2 คลัง', widths: [44, 8, 12, 22, 28, 20, 14], rows}, ...(sets.length ? [setsSheet(sets, recipes)] : [])];
 }
 function mainSalesSheet(items) {
   const rows = [['วัตถุดิบ', 'หน่วย', 'ขายจากคลังหน้าร้าน (อื่นๆ)'].map(H)];
@@ -287,7 +311,7 @@ function stockSheets(s) {
 const sheetNameFor = cat => cat.replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31);
 
 const wholeMonth = ({from, to}) => { const m = monthRange(Number(from.slice(0, 4)), Number(from.slice(5, 7))); return m.from === from && m.to === to; };
-export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mainSales = null, storeSales = null, stockReport = null} = {}) {
+export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, setRecipes = null, mainSales = null, storeSales = null, stockReport = null} = {}) {
   const prod = rawProduction(report);
   const sheets = [summarySheet(report, prod.rows)];
   const allMaterials = new Map();
@@ -306,8 +330,8 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mai
   if (report.unfinished.length) sheets.push(unfinishedSheet(report));
   sheets.push(prod.sheet, rawMaterials(report, stock));
   if (stock.length) sheets.push(stockSheet(stock, report, stockReport?.closingById));
-  // Only when the storefront figures loaded: a total without them would look complete and be wrong.
-  if (stock.length && storeItems) sheets.push(combinedSheet(stock, storeItems, stockReport?.closingById));
+  // Only when the storefront figures and recipes loaded: a total without them would look complete and be wrong.
+  if (stock.length && storeItems && setRecipes) sheets.push(...combinedSheets(stock, storeItems, setRecipes, stockReport?.closingById));
   if (storeItems?.length) sheets.push(storeSheet(storeItems));
   if (mainSales?.length) sheets.push(mainSalesSheet(mainSales));
   if (storeSales?.length) sheets.push(storeSalesSheet(storeSales));

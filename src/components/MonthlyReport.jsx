@@ -6,6 +6,8 @@ import {buildMonthlyReport, currentMonth, lowMaterials, monthLabel, monthRange, 
 import {buildMonthlyWorkbook, buildMasterStockWorkbook} from '../lib/monthlyWorkbook.js';
 import {buildMasterStock, loadMasterStockData} from '../lib/masterStock.js';
 import {loadStockReport, peopleFrom} from '../lib/stockReport.js';
+import {loadSetRecipes} from '../lib/storeSets.js';
+import {managementCatalog} from '../lib/inventoryModelCatalog.js';
 import {StockReportCard} from './StockReportCard.jsx';
 
 function useLoad(load, deps) {
@@ -70,10 +72,11 @@ export function MonthlyReport({api, revision}) {
       const [stockReport, storeResult, salesResult] = await Promise.all([
         loadStockReport(api, whFrom, whTo, {people: peopleFrom(requests.data), order}),
         api.store_report(storeRange).catch(() => null), api.store_list_sales({...storeRange, limit: SALES_LIMIT}).catch(() => null)]);
+      const setRecipes = storeResult && await loadSetRecipes(api, managementCatalog.loadBom, storeResult.items).catch(() => null);
       saveFile(buildMonthlyWorkbook(buildMonthlyReport(requests.data, exFrom, exTo), {stock: order, stockReport,
-        storeItems: storeResult?.items || null, mainSales: storeResult?.main_sales || null,
+        storeItems: storeResult?.items || null, setRecipes, mainSales: storeResult?.main_sales || null,
         storeSales: (salesResult || []).filter(x => { const d = localDay(x.created_at); return d >= whFrom && d <= whTo; })}));
-      setMessage([!storeResult || !salesResult ? 'ไฟล์นี้ข้อมูลหน้าร้านไม่ครบ เพราะโหลดไม่สำเร็จ' : 'ดาวน์โหลดแล้ว',
+      setMessage([!storeResult || !salesResult || !setRecipes ? 'ไฟล์นี้ข้อมูลหน้าร้านไม่ครบ เพราะโหลดไม่สำเร็จ' : 'ดาวน์โหลดแล้ว',
         salesResult?.length >= SALES_LIMIT && `รายการขายหน้าร้านเกิน ${SALES_LIMIT} บิล อาจไม่ครบ ให้เลือกช่วงสั้นลง`].filter(Boolean).join(' · '));
     } catch (e) { setMessage(e.message || 'สร้างไฟล์ไม่สำเร็จ'); }
     setDownloading(false);
