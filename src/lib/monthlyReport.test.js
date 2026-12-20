@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildMonthlyReport, monthRange, shiftMonth, monthLabel, lowMaterials} from './monthlyReport.js';
-import {buildMonthlyWorkbook, workbookFiles, logSheet} from './monthlyWorkbook.js';
+import {buildMonthlyWorkbook, combinedSheet, workbookFiles, logSheet} from './monthlyWorkbook.js';
 
 const line = (material_name, qty, unit = 'pcs') => ({material_name, qty: String(qty), unit, line_id: material_name});
 const req = (id, category, model_name, order_ref, staff_name, created_at, lines, extra = {}) =>
@@ -40,7 +40,7 @@ test('counts one pair per request; Bangkok month edges; cancelled and not-comple
 test('workbook has every sheet, whole-column SUMIF formulas and cached values', () => {
   const r = buildMonthlyReport(rows, '2026-09-01', '2026-09-30');
   const out = buildMonthlyWorkbook(r, {stock: [{name: 'G217_1000 g', unit: 'g', qty: '500'}], storeItems: [{name: 'Music', item_kind: 'model', unit: 'ชุด', opening: '0', transfer_in: '20', sold: '3'}]});
-  assert.deepEqual(out.sheetNames, ['สรุปการผลิต', 'วัตถุดิบรวม', 'CIEM', 'Tactical', 'Lifestyle', 'Sleepplug', 'ซ่อมและอื่นๆ', 'ไม่เสร็จ-ยกไปเดือนหน้า', 'ดิบ-การผลิต', 'ดิบ-วัตถุดิบ', 'ลำดับนับสต็อก', 'หน้าร้าน']);
+  assert.deepEqual(out.sheetNames, ['สรุปการผลิต', 'วัตถุดิบรวม', 'CIEM', 'Tactical', 'Lifestyle', 'Sleepplug', 'ซ่อมและอื่นๆ', 'ไม่เสร็จ-ยกไปเดือนหน้า', 'ดิบ-การผลิต', 'ดิบ-วัตถุดิบ', 'ลำดับนับสต็อก', 'ยอดรวม 2 คลัง', 'หน้าร้าน']);
   assert.equal(out.filename, 'stock_report_2026-09.xlsx');
   const sheets = workbookFiles([{name: 'A', widths: [8], rows: [[{f: "SUMIF($B:$B,A2,$C:$C)", v: 5, s: 2}, {t: '=1+1', s: 0}]]}]);
   const xml = sheets.find(f => f.name === 'xl/worksheets/sheet1.xml').content;
@@ -125,4 +125,19 @@ test('entry warning: opposite side exists with another full reference -> warn; m
   assert.equal(entryPairWarning('NA950', true, []), null);               // counterpart not filed yet
   assert.equal(entryPairWarning('Demo950', true, peers), null);
   assert.equal(entryPairWarning('NA950', true, undefined), null);
+});
+
+test('combined sheet: main + storefront on the report end date; sets kept apart; missing storefront data = no sheet', () => {
+  const r = buildMonthlyReport(rows, '2026-09-01', '2026-09-30');
+  const stock = [{id: 'a', name: 'Box 75*155', unit: 'pcs', qty: '999'}, {id: 'b', name: 'Resin', unit: 'g', qty: '999'}, {id: 'c', name: 'Old', unit: 'g', qty: '1'}];
+  const storeItems = [{item_kind: 'material', item_id: 'a', name: 'Box 75*155', unit: 'pcs', closing: '25'}, {item_kind: 'material', item_id: 'z', name: 'Switched off', unit: 'pcs', closing: '4'},
+    {item_kind: 'model', item_id: 'm', name: 'Music', unit: 'ชุด', closing: '38'}];
+  const closingById = new Map([['a', 100], ['b', 50], ['c', null]]);
+  const sheet = combinedSheet(stock, storeItems, closingById);
+  const total = name => sheet.rows.find(x => x[0]?.t === name)[5].v;
+  assert.deepEqual(['Box 75*155', 'Resin', 'Old', 'Switched off'].map(total), [125, 50, '', '']);
+  assert.ok(sheet.rows.findIndex(x => x[0]?.t === 'Music') > sheet.rows.findIndex(x => String(x[0]?.t).startsWith('ชุดสำเร็จรูป')));
+  assert.equal(sheet.rows.find(x => x[0]?.t === 'Music')[2].n, 38);
+  assert.ok(buildMonthlyWorkbook(r, {stock, storeItems: []}).sheetNames.includes('ยอดรวม 2 คลัง'));
+  assert.ok(!buildMonthlyWorkbook(r, {stock, storeItems: null}).sheetNames.includes('ยอดรวม 2 คลัง'));
 });

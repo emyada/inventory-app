@@ -194,7 +194,7 @@ function stockSheet(stock, report, balances = null) {
     F(`IF(D${i + 2}="","",D${i + 2}-C${i + 2})`, ''),
     F(`SUMIF(${q(MAT)}!$B:$B,A${i + 2},${q(MAT)}!$C:$C)`, used.get(m.name) || 0),
   ]));
-  return {name: 'ลำดับนับสต็อก', widths: [44, 8, 14, 14, 12, 20], rows};
+  return {name: COUNT, widths: [44, 8, 14, 14, 12, 20], rows};
 }
 function storeSheet(items) {
   const rows = [['รายการ', 'ประเภท', 'หน่วย', 'ต้นงวด', 'รับจากคลังหลัก', 'โอนคืนคลังหลัก', 'ขาย', 'ยกเลิกขาย', 'ปรับเพิ่ม', 'ปรับลด', 'คงเหลือ'].map(H)];
@@ -204,6 +204,31 @@ function storeSheet(items) {
       F(`D${row}+E${row}-F${row}-G${row}+H${row}+I${row}-J${row}`, round(n('opening') + n('transfer_in') - n('transfer_out') - n('sold') + n('sale_cancelled') + n('adjust_in') - n('adjust_out')))]);
   });
   return {name: 'หน้าร้าน', widths: [36, 14, 8, 10, 16, 14, 10, 12, 10, 10, 12], rows};
+}
+// Main store + storefront on the same end date, for the company forecast. The main column follows the
+// count typed in the count sheet (system balance when none); finished sets are listed apart because
+// their materials have already left the main store.
+const COUNT = 'ลำดับนับสต็อก';
+export function combinedSheet(stock, items, balances = null) {
+  const closing = r => round(Number(r.closing ?? 0));
+  const store = new Map(items.filter(r => r.item_kind === 'material').map(r => [r.item_id, r]));
+  const known = new Set(stock.map(m => m.id));
+  const rows = [['วัตถุดิบ', 'หน่วย', 'คลังหลัก', 'หน้าร้าน (ระบบ)'].map(H).concat({t: 'หน้าร้าน นับจริง (กรอก)', s: 7}, H('รวม 2 คลัง'))];
+  const add = (name, unit, main, mainCell, front) => {
+    const n = rows.length + 1;
+    rows.push([T(name), T(unit), mainCell(n), N(front), B(6), F(`IF(C${n}="","",C${n}+IF(E${n}="",D${n},E${n}))`, main === null ? '' : round(main + front))]);
+  };
+  for (const m of stock) {
+    const main = !balances ? Number(m.qty) : balances.get(m.id) === null ? null : balances.get(m.id) ?? 0;
+    const at = (col, n) => `INDEX(${q(COUNT)}!$${col}:$${col},MATCH(SUBSTITUTE(A${n},"*","~*"),${q(COUNT)}!$A:$A,0))`;
+    add(m.name, m.unit, main, n => F(`IF(${at('D', n)}="",${main === null ? '""' : at('C', n)},${at('D', n)})`, main ?? ''), store.has(m.id) ? closing(store.get(m.id)) : 0);
+  }
+  // Switched-off materials that still sit at the storefront: shown, with the main column left to fill.
+  for (const r of store.values()) if (!known.has(r.item_id) && closing(r)) add(r.name, r.unit, null, () => B(6), closing(r));
+  rows.push([], [T('รวม 2 คลัง = ยอดที่ใช้ทำ forecast · คลังหลักดึงจากยอดนับจริงในชีทลำดับนับสต็อก ถ้ายังไม่กรอกใช้ยอดในระบบ', 4)], [T('ช่องสีฟ้ากรอกเอง ถ้าเว้นว่างใช้ยอดในระบบ')]);
+  const sets = items.filter(r => r.item_kind === 'model' && closing(r));
+  if (sets.length) rows.push([], ['ชุดสำเร็จรูปหน้าร้าน (ไม่รวมในยอดวัตถุดิบด้านบน)', 'หน่วย', 'คงเหลือ'].map(H), ...sets.map(r => [T(r.name), T(r.unit), N(closing(r))]));
+  return {name: 'ยอดรวม 2 คลัง', widths: [48, 8, 14, 16, 24, 14], rows};
 }
 function mainSalesSheet(items) {
   const rows = [['วัตถุดิบ', 'หน่วย', 'ขายจากคลังหน้าร้าน (อื่นๆ)'].map(H)];
@@ -281,6 +306,8 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, mai
   if (report.unfinished.length) sheets.push(unfinishedSheet(report));
   sheets.push(prod.sheet, rawMaterials(report, stock));
   if (stock.length) sheets.push(stockSheet(stock, report, stockReport?.closingById));
+  // Only when the storefront figures loaded: a total without them would look complete and be wrong.
+  if (stock.length && storeItems) sheets.push(combinedSheet(stock, storeItems, stockReport?.closingById));
   if (storeItems?.length) sheets.push(storeSheet(storeItems));
   if (mainSales?.length) sheets.push(mainSalesSheet(mainSales));
   if (storeSales?.length) sheets.push(storeSalesSheet(storeSales));
