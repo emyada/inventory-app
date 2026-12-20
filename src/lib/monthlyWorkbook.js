@@ -216,15 +216,18 @@ function setsSheet(sets, recipes) {
     const bom = recipes.get(s.item_id) || [];
     return bom.length ? bom.map(b => ({set: s, ...b})) : closingOf(s) ? [{set: s, none: true}] : [];
   });
-  const rows = [['ชุดสำเร็จรูป', 'หน่วย', 'คงเหลือ (ระบบ)'].map(H).concat({t: 'นับจริง (กรอก)', s: 7}, H('ใช้คำนวณ'), null, ['ย่อยจากชุด', 'วัตถุดิบ', 'ใช้ต่อชุด', 'รวม', 'หน่วย'].map(H))];
+  const rows = [['ชุดสำเร็จรูป', 'หน่วย', 'คงเหลือ (ระบบ)'].map(H).concat({t: 'นับจริง (กรอก)', s: 7}, H('ใช้คำนวณ'), null, ['ย่อยจากชุด', 'วัตถุดิบ', 'ใช้ต่อชุด', 'รวม', 'หน่วย'].map(H), null, ['สรุปแต่ละวัตถุดิบ', 'รวมในทุกชุด', 'หน่วย'].map(H))];
+  const totals = new Map();   // one line per material: how many pieces sit in all sets together
+  for (const l of lines) if (!l.none) totals.set(l.material_id, {name: l.name, unit: l.unit, qty: round((totals.get(l.material_id)?.qty || 0) + l.qty * closingOf(l.set))});
+  const list = [...totals.values()].sort((a, b) => a.name.localeCompare(b.name));
   for (let i = 0; i < Math.max(sets.length, lines.length); i++) {
-    const n = i + 2, s = sets[i], l = lines[i];
+    const n = i + 2, s = sets[i], l = lines[i], t = list[i];
     const left = s ? [T(s.name), T(s.unit), N(closingOf(s)), B(6), F(`IF(D${n}="",C${n},D${n})`, closingOf(s))] : Array(5).fill(null);
-    const right = !l ? [] : l.none ? [T(l.set.name), T('ยังไม่มีสูตร จึงย่อยไม่ได้', 4)]
+    const right = !l ? Array(5).fill(null) : l.none ? [T(l.set.name), T('ยังไม่มีสูตร จึงย่อยไม่ได้', 4), null, null, null]
       : [T(l.set.name), T(l.name), N(l.qty), F(`I${n}*INDEX($E:$E,MATCH(${exact(`G${n}`)},$A:$A,0))`, round(l.qty * closingOf(l.set))), T(l.unit)];
-    rows.push([...left, null, ...right]);
+    rows.push([...left, null, ...right, ...(t ? [null, T(t.name), F(`SUMIF($H:$H,${exact(`M${n}`)},$J:$J)`, t.qty), T(t.unit)] : [])]);
   }
-  return {name: SETS, widths: [28, 8, 15, 15, 12, 3, 28, 44, 10, 10, 8], rows};
+  return {name: SETS, widths: [28, 8, 15, 15, 12, 3, 28, 44, 10, 10, 8, 3, 44, 14, 8], rows};
 }
 export function combinedSheets(stock, items, recipes, balances = null) {
   const sets = items.filter(r => r.item_kind === 'model');

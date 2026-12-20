@@ -144,6 +144,7 @@ test('combined sheet: main + loose + parts inside finished sets; nothing dropped
   assert.equal(row('Hidden part')[5].v, 48);
   assert.ok(sheet.rows.some(x => x[0]?.t === 'ยังไม่รวมชุดที่ไม่มีสูตร: No recipe'));
   assert.ok(sets.rows.some(x => x[6]?.t === 'No recipe' && /ไม่มีสูตร/.test(x[7].t)));
+  assert.deepEqual(sets.rows.slice(1).filter(x => x[12]).map(x => [x[12].t, x[13].v]), [['Box 75*155', 38], ['Eartip L', 172], ['Hidden part', 48]]);
   const names = extra => buildMonthlyWorkbook(r, {stock, storeItems, ...extra}).sheetNames;
   assert.ok(names({setRecipes: recipes}).includes('ย่อยชุดสำเร็จรูป'));
   assert.ok(!names({setRecipes: null}).includes('ยอดรวม 2 คลัง'));
