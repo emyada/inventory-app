@@ -62,5 +62,46 @@ test('a cancelled order is warned about before withdrawal and in the queue, also
 test('cancelled orders are listed week by week (folded), with a hint to check them', () => {
   const src = readFileSync('src/components/PlanCheckPanel.jsx', 'utf8');
   assert.match(src, /weekCancelled = check\.cancelled\.filter\(m => m\.finished_on >= week\.from && m\.finished_on <= week\.to\)/);
-  assert.match(src, /<summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก \{weekCancelled\.length\}[^<]*ลืมใส่ชื่อ<\/summary>/);
+  assert.match(src, /<summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก \{weekCancelled\.length\}[^<]*ลืมใส่ชื่อ'\}<\/summary>/);
+});
+
+import {ciemEntryCheck, ciemExpected, ciemLacks} from './planCheck.js';
+test('CIEM: plan model -> app model; _LFE takes the Lifestyle package; new models follow the pattern', () => {
+  assert.equal(ciemExpected('OCL', 'driver'), 'OCL-Driver');
+  assert.equal(ciemExpected(' ocl_lfe ', 'driver'), 'OCL-Driver');
+  assert.equal(ciemExpected('MRA', 'package'), 'Package-CIEM');
+  assert.equal(ciemExpected('MRA_LFE', 'package'), 'Package-LifestyleCIEM');
+  assert.equal(ciemExpected('ABC', 'driver'), 'ABC-Driver');
+  assert.equal(ciemExpected('', 'driver'), null);
+  assert.equal(ciemExpected('OCL', null), null);
+});
+test('CIEM entry: number decides, Package allowed after Driver, same kind twice blocked, no technician check', () => {
+  const plan = {code: 'CA918', model: 'OCL_LFE', technician: 'Done!', finished_on: '2026-12-10'};
+  const driver = {order_ref: 'CA918', model_name: 'OCL-Driver', staff_name: 'Golf'};
+  const ok = (code, modelName, hit) => ciemEntryCheck({code, modelName}, {similar: [], withdrawn_all: [], ...hit});
+  assert.equal(ok('CA918', 'OCL-Driver', {found: true, ...plan}).level, 'ok');
+  assert.deepEqual(ok('918', 'OCL-Driver', {found: false, similar: [plan]}), {code: '918', level: 'ok', text: 'ตรงกับแผน (ในแผนเป็น CA918)'});
+  assert.equal(ok('CA918', 'Package-LifestyleCIEM', {found: true, ...plan, withdrawn_all: [driver]}).level, 'ok');
+  const wrongPack = ok('CA918', 'Package-CIEM', {found: true, ...plan, withdrawn_all: [driver]});
+  assert.equal(wrongPack.level, 'problem'); assert.equal(wrongPack.target, 'Package-LifestyleCIEM');
+  assert.equal(ok('CA918', 'MRA-Driver', {found: true, ...plan}).target, 'OCL-Driver');
+  assert.equal(ok('CA918', 'OCL-Driver', {found: true, ...plan, withdrawn_all: [driver]}).level, 'blocked');
+  assert.equal(ok('CA999', 'OCL-Driver', {found: false}).level, 'problem');
+  assert.match(ok('CA918', 'OCL-Driver', {found: true, ...plan, technician: 'Cancel'}).text, /Cancel/);
+  assert.equal(ok('CA918', 'OCL-Driver', {found: true, ...plan, model: 'แบบพิเศษ'}).level, 'problem');
+});
+test('CIEM panel: requests by model, missing lists what is still to withdraw, cancelled status kept apart', () => {
+  const data = {synced_at: at, requests: [
+    {order_ref: 'CA918', model_name: 'OCL-Driver', created_at: at, found: true, plan_model: 'OCL', plan_technician: 'Done!'},
+    {order_ref: '930', model_name: 'Package-CIEM', created_at: at, found: false, same_number: {code: 'NA930', model: 'MRA_LFE', technician: ''}},
+    {order_ref: 'X1', model_name: 'OCL-Driver', created_at: at, found: false, same_number: null}],
+    missing: [{code: 'N950', model: 'PLX', technician: '', finished_on: '2026-12-15', driver: false, package: false},
+      {code: 'N951', model: 'GIA', technician: 'ยกเลิก', finished_on: '2026-12-16', driver: false, package: false},
+      {code: 'N900', model: 'GIA', technician: '', finished_on: '2026-11-20', driver: true, package: false}]};
+  const c = buildPlanCheck(data, Date.parse(at), 'CIEM');
+  assert.deepEqual(c.rows.map(r => r.status), ['ok', 'model', 'notFound']);
+  assert.match(c.rows[1].detail, /ควรเป็น Package-LifestyleCIEM/);
+  assert.deepEqual(c.missing.map(m => [m.code, ciemLacks(m)]), [['N950', 'Driver และ แพ็กเกจ']]);
+  assert.deepEqual(c.cancelled.map(m => m.code), ['N951']);
+  assert.equal(buildPlanCheck({synced_at: null}, Date.now(), 'CIEM').ready, false);
 });
