@@ -121,7 +121,9 @@ export function buildPlanCheck(data, now = Date.now(), category = 'Sleepplug') {
     const rows = data.requests.map(r => { const status = ciemStatus(r, data.synced_at); return {...r, status, detail: ciemDetail(r, status)}; });
     const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
     const missing = data.missing.filter(m => m.finished_on && m.finished_on >= PLAN_FINISHED_FROM);
-    return {ready: true, rows, counts, missing: missing.filter(m => !ciemCancelled(m)), cancelled: missing.filter(ciemCancelled), stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
+    // Assembled (plan column O) from December on, not finished, no Driver withdrawn.
+    const assembled = (data.assembled || []).filter(m => m.assembled_on >= PLAN_FINISHED_FROM && !ciemCancelled(m));
+    return {ready: true, rows, counts, missing: missing.filter(m => !ciemCancelled(m)), cancelled: missing.filter(ciemCancelled), assembled, stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
   }
   if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: [], cancelled: []};
   const rows = data.requests.map(r => { const status = planStatus(r, data.synced_at); return {...r, status, detail: planDetail(r, status)}; });

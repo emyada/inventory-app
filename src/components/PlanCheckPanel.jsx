@@ -7,6 +7,7 @@ const when = at => new Date(at).toLocaleString('th-TH', {timeZone: 'Asia/Bangkok
 const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('th-TH', {timeZone: 'UTC', day: 'numeric', month: 'short', year: '2-digit'});
 const HELP = {
   finished: 'แผนลงวันที่ทำเสร็จแล้ว แต่ในแอปยังไม่มีคำขอเบิก ควรตามช่างให้กดเบิก',
+  assembled: 'แผนลงวันที่ประกอบ Electric แล้ว แต่ในแอปยังไม่มีการเบิก Driver ของเลขนี้ ควรตามให้กดเบิก',
   finishedCIEM: 'แผนลงวันที่ทำเสร็จแล้ว แต่ในแอปยังเบิกไม่ครบ (Driver และแพ็กเกจ) ควรตามให้กดเบิก',
   working: 'แผนมีชื่อช่างแล้ว แต่ยังไม่ลงวันเสร็จและยังไม่เบิก อาจกำลังทำอยู่',
   mismatch: 'คำขอที่ค้างคิวและไม่ตรงกับแผน (ช่างติ๊กยืนยันแล้วเบิกต่อ หรือแผนเปลี่ยนทีหลัง) ตรวจก่อนหยิบ',
@@ -54,15 +55,17 @@ export function PlanCheckPanel({api, revision}) {
   const word = search.trim().toLowerCase();
   const has = (...v) => v.join(' ').toLowerCase().includes(word);
   const rows = view === 'mismatch' ? mismatch.filter(r => has(r.order_ref, r.model_name, r.staff_name)).map(r => ({...r, label: PLAN_STATUS[r.status], at: when(r.created_at)}))
+    : view === 'assembled' ? (check.assembled || []).filter(m => has(m.code, m.model)).map(m => ({...m, at: day(m.assembled_on)}))
     : (view === 'finished' ? finished : working).filter(m => has(m.code, m.model, m.technician)).map(m => ({...m, technician: m.technician || 'ไม่ได้ระบุ', lacks: ciem ? ciemLacks(m) : '', done: m.finished_on ? day(m.finished_on) : ''}));
-  const columns = view === 'mismatch' ? [['order_ref', 'ออเดอร์'], ['label', 'ผลตรวจ'], ['detail', 'รายละเอียด'], ['staff_name', 'ผู้ขอ'], ['at', 'วันที่ขอ']]
+  const columns = view === 'assembled' ? [['code', 'ออเดอร์'], ['model', 'รุ่นในแผน'], ['at', 'วันที่ประกอบ Electric']]
+    : view === 'mismatch' ? [['order_ref', 'ออเดอร์'], ['label', 'ผลตรวจ'], ['detail', 'รายละเอียด'], ['staff_name', 'ผู้ขอ'], ['at', 'วันที่ขอ']]
     : ciem ? [['code', 'ออเดอร์'], ['model', 'รุ่นในแผน'], ['lacks', 'ยังไม่เบิก'], ['done', 'วันที่ทำเสร็จ']]
     : [['code', 'ออเดอร์'], ['model', 'รุ่นในแผน'], ['technician', 'ช่างในแผน'], ...(view === 'finished' ? [['done', 'วันที่ทำเสร็จ']] : [])];
   return <section aria-label="ตรวจกับ Master Plan">
     {pick}
     <p className="inv-muted">{category} · ข้อมูลแผนเมื่อ {when(state.data.synced_at)}</p>
     {check.stale && <p role="alert">ข้อมูลแผนไม่อัปเดตนานเกินไป ให้เปิดไฟล์ "สำเนา Master Plan" ดูแท็บ "ผลตรวจ"</p>}
-    <nav className="inv-subnav" aria-label="ผลตรวจ">{[['finished', 'เสร็จแล้ว ยังไม่เบิก', finished.length], ...(ciem ? [] : [['working', 'มีช่างแล้ว ยังไม่เบิก', working.length]]), ['mismatch', 'เบิกไม่ตรงแผน', mismatch.length]]
+    <nav className="inv-subnav" aria-label="ผลตรวจ">{[['finished', 'เสร็จแล้ว ยังไม่เบิก', finished.length], ...(ciem ? [['assembled', 'ประกอบแล้ว ยังไม่เบิก Driver', (check.assembled || []).length]] : [['working', 'มีช่างแล้ว ยังไม่เบิก', working.length]]), ['mismatch', 'เบิกไม่ตรงแผน', mismatch.length]]
       .map(([k, label, n]) => <button type="button" key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label} {n}</button>)}</nav>
     <p className="inv-muted">{HELP[ciem && view === 'finished' ? 'finishedCIEM' : view]}</p>
     {view === 'finished' && <div className="plan-week"><button type="button" aria-label="สัปดาห์ก่อน" onClick={() => setOffset(offset - 1)}>‹</button><strong>{offset === 0 ? 'สัปดาห์นี้ ' : ''}{day(week.from)} – {day(week.to)}</strong><button type="button" aria-label="สัปดาห์ถัดไป" disabled={offset >= 0} onClick={() => setOffset(offset + 1)}>›</button>

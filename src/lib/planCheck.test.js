@@ -105,3 +105,10 @@ test('CIEM panel: requests by model, missing lists what is still to withdraw, ca
   assert.deepEqual(c.cancelled.map(m => m.code), ['N951']);
   assert.equal(buildPlanCheck({synced_at: null}, Date.now(), 'CIEM').ready, false);
 });
+
+test('CIEM: assembled without a Driver is listed from December on, cancelled status left out', () => {
+  const a = (code, assembled_on, technician = '') => ({code, model: 'OCL', technician, assembled_on});
+  const c = buildPlanCheck({synced_at: at, requests: [], missing: [], assembled: [a('N950', '2026-12-18'), a('N900', '2026-11-28'), a('N951', '2026-12-18', 'Cancel')]}, Date.parse(at), 'CIEM');
+  assert.deepEqual(c.assembled.map(m => m.code), ['N950']);
+  assert.deepEqual(buildPlanCheck({synced_at: at, requests: [], missing: []}, Date.parse(at), 'CIEM').assembled, []);
+});
