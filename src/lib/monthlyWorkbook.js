@@ -345,13 +345,13 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, set
   };
 }
 
-// Master Stock for the accounting office. Blue columns are typed by hand (ใช้คำนวณ, นับเอง); the rest
+// Master Stock for the accounting office. Blue columns are typed by hand (ใช้คำนวณ, ตรวจนับจริง); the rest
 // are system values or formulas. Count = typed count if there is one, otherwise the system balance.
 // front (optional): material id -> {loose, inSets} at the storefront on the end date. Adds three columns
 // after Diff; the columns before them, and Diff, stay main-store only.
 export function buildMasterStockWorkbook(rows, {from, to, front = null}) {
   const head = ['Master Stock Name', 'หน่วย', 'ยอดยก', 'ซื้อเข้า', 'CIEM', 'Tactical', 'Lifestyle', 'SLP (Sleepplug)', 'Universal (โอนหน้าร้าน)', 'Fix & อื่นๆ', 'ใช้จริง'].map(H);
-  head.push({t: 'ใช้คำนวณ (กรอกเอง)', s: 7}, H('นับจากระบบ'), {t: 'นับเอง (กรอก)', s: 7}, H('ตรวจนับจริง'), H('ควรเหลือ'), H('Diff'));
+  head.push({t: 'ใช้คำนวณ (กรอกเอง)', s: 7}, H('นับจากระบบ'), {t: 'ตรวจนับจริง (กรอก)', s: 7}, H('ควรเหลือ'), H('Diff'));
   if (front) head.push(H('หน้าร้าน'), H('รวมทั้งบริษัท'));
   const out = [head];
   rows.forEach((r, i) => {
@@ -361,18 +361,17 @@ export function buildMasterStockWorkbook(rows, {from, to, front = null}) {
     out.push([T(r.name), T(r.unit), r.noOpening ? B(6) : N(r.opening), N(r.purchase),
       N(r.ciem), N(r.tactical), N(r.lifestyle), N(r.slp), N(r.universal), N(r.fix),
       F(`SUM(E${n}:J${n})`, used), B(6), r.systemCount === null ? B(2) : N(r.systemCount), B(6),
-      F(`IF(N${n}<>"",N${n},M${n})`, count),
-      F(`IF(L${n}="","",C${n}+D${n}-L${n})`, ''), F(`IF(P${n}="","",O${n}-P${n})`, ''),
-      ...(front ? [N(round((front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0))), F(`O${n}+R${n}`, round(count + (front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0)))] : [])]);
+      F(`IF(L${n}="","",C${n}+D${n}-L${n})`, ''), F(`IF(O${n}="","",IF(N${n}="",M${n},N${n})-O${n})`, ''),
+      ...(front ? [N(round((front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0))), F(`IF(N${n}="",M${n},N${n})+Q${n}`, round(count + (front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0)))] : [])]);
   });
   const last = rows.length + 1;
-  out.push([], [T(`ช่วงข้อมูล ${from} ถึง ${to}`, 4)], [T('ช่องสีฟ้ากรอกเอง · ควรเหลือ = ยอดยก + ซื้อเข้า − ใช้คำนวณ · Diff = ตรวจนับจริง − ควรเหลือ (ติดลบ = ของน้อยกว่าที่ควร) · Universal = โอนไปคลังหน้าร้าน (หักคืนและขายจากคลังหลัก)')]);
+  out.push([], [T(`ช่วงข้อมูล ${from} ถึง ${to}`, 4)], [T('ช่องสีฟ้ากรอกเอง · ควรเหลือ = ยอดยก + ซื้อเข้า − ใช้คำนวณ · ตรวจนับจริง เว้นว่าง = ใช้ยอดระบบ · Diff = ตรวจนับจริง − ควรเหลือ (ติดลบ = ของน้อยกว่าที่ควร) · Universal = โอนไปคลังหน้าร้าน (หักคืนและขายจากคลังหลัก)')]);
   if (front) out.push([T('หน้าร้าน = ยอด ณ วันสิ้นสุด รวมอะไหล่ และชิ้นในชุดสำเร็จรูป (ย่อยตามสูตรปัจจุบัน) · รวมทั้งบริษัท = ตรวจนับจริง (คลังหลัก) + หน้าร้าน · Diff ยังเทียบเฉพาะคลังหลัก')]);
   const missing = rows.filter(r => r.noOpening).length;
   if (missing) out.push([T(`${missing} รายการไม่มียอดยกในช่วงนี้ (ยังไม่มียอดตั้งต้น) ช่องยอดยกเป็นสีฟ้า กรอกเองก่อนใช้สูตร`)]);
   if (rows.some(r => r.unallocated)) out.push([T('บางรายการมีของที่เบิกแต่ไม่ได้ผูกหมวดสินค้า รวมไว้ในช่อง Fix & อื่นๆ')]);
   return {
     filename: `master_stock_${from}_${to}.xlsx`, type: XLSX_TYPE, rowCount: rows.length, lastRow: last,
-    body: reportFilesZIP(workbookFiles([{name: 'Master Stock', widths: [42, 7, 10, 10, 9, 9, 9, 12, 14, 10, 10, 14, 12, 12, 12, 11, 9, ...(front ? [12, 14] : [])], rows: out}])),
+    body: reportFilesZIP(workbookFiles([{name: 'Master Stock', widths: [42, 7, 10, 10, 9, 9, 9, 12, 14, 10, 10, 14, 12, 16, 11, 9, ...(front ? [12, 14] : [])], rows: out}])),
   };
 }

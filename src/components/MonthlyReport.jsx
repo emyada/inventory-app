@@ -184,7 +184,7 @@ export function MonthlyReport({api, revision}) {
             <input type="date" aria-label="ถึงวันที่" value={msTo} onChange={e => setMs(m => ({...m, to: e.target.value}))}/>
           </div>
           <button type="button" className="inv-primary mr-download" disabled={ms.busy} onClick={downloadMasterStock}><Download size={18}/> {ms.busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด Master Stock'}</button>
-          <p className="inv-muted">ยอดยก ซื้อเข้า ใช้จริงแยกตามหมวด และ Universal (โอนหน้าร้าน) มาจากแอปตามช่วงวันที่ที่เลือก ช่อง ใช้คำนวณ และ นับเอง กรอกในไฟล์ แล้ว ควรเหลือ/Diff คำนวณให้</p>
+          <p className="inv-muted">ยอดยก ซื้อเข้า ใช้จริงแยกตามหมวด และ Universal (โอนหน้าร้าน) มาจากแอปตามช่วงวันที่ที่เลือก ช่อง ใช้คำนวณ และ ตรวจนับจริง กรอกในไฟล์ แล้ว ควรเหลือ/Diff คำนวณให้</p>
           {ms.message && <p role="status">{ms.message}</p>}
         </div>
       </div>
