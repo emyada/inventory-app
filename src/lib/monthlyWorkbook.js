@@ -352,7 +352,7 @@ export function buildMonthlyWorkbook(report, {stock = [], storeItems = null, set
 export function buildMasterStockWorkbook(rows, {from, to, front = null}) {
   const head = ['Master Stock Name', 'หน่วย', 'ยอดยก', 'ซื้อเข้า', 'CIEM', 'Tactical', 'Lifestyle', 'SLP (Sleepplug)', 'Universal (โอนหน้าร้าน)', 'Fix & อื่นๆ', 'ใช้จริง'].map(H);
   head.push({t: 'ใช้คำนวณ (กรอกเอง)', s: 7}, H('นับจากระบบ'), {t: 'นับเอง (กรอก)', s: 7}, H('ตรวจนับจริง'), H('ควรเหลือ'), H('Diff'));
-  if (front) head.push(H('หน้าร้าน: อะไหล่'), H('หน้าร้าน: อยู่ในชุด'), H('รวมทั้งบริษัท'));
+  if (front) head.push(H('หน้าร้าน'), H('รวมทั้งบริษัท'));
   const out = [head];
   rows.forEach((r, i) => {
     const n = i + 2;
@@ -363,16 +363,16 @@ export function buildMasterStockWorkbook(rows, {from, to, front = null}) {
       F(`SUM(E${n}:J${n})`, used), B(6), r.systemCount === null ? B(2) : N(r.systemCount), B(6),
       F(`IF(N${n}<>"",N${n},M${n})`, count),
       F(`IF(L${n}="","",C${n}+D${n}-L${n})`, ''), F(`IF(P${n}="","",O${n}-P${n})`, ''),
-      ...(front ? [N(front.get(r.id)?.loose || 0), N(front.get(r.id)?.inSets || 0), F(`O${n}+R${n}+S${n}`, round(count + (front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0)))] : [])]);
+      ...(front ? [N(round((front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0))), F(`O${n}+R${n}`, round(count + (front.get(r.id)?.loose || 0) + (front.get(r.id)?.inSets || 0)))] : [])]);
   });
   const last = rows.length + 1;
   out.push([], [T(`ช่วงข้อมูล ${from} ถึง ${to}`, 4)], [T('ช่องสีฟ้ากรอกเอง · ควรเหลือ = ยอดยก + ซื้อเข้า − ใช้คำนวณ · Diff = ตรวจนับจริง − ควรเหลือ (ติดลบ = ของน้อยกว่าที่ควร) · Universal = โอนไปคลังหน้าร้าน (หักคืนและขายจากคลังหลัก)')]);
-  if (front) out.push([T('หน้าร้าน = ยอด ณ วันสิ้นสุด · อยู่ในชุด = ชุดสำเร็จรูปย่อยเป็นชิ้นตามสูตรปัจจุบัน · รวมทั้งบริษัท = ตรวจนับจริง (คลังหลัก) + หน้าร้าน · Diff ยังเทียบเฉพาะคลังหลัก')]);
+  if (front) out.push([T('หน้าร้าน = ยอด ณ วันสิ้นสุด รวมอะไหล่ และชิ้นในชุดสำเร็จรูป (ย่อยตามสูตรปัจจุบัน) · รวมทั้งบริษัท = ตรวจนับจริง (คลังหลัก) + หน้าร้าน · Diff ยังเทียบเฉพาะคลังหลัก')]);
   const missing = rows.filter(r => r.noOpening).length;
   if (missing) out.push([T(`${missing} รายการไม่มียอดยกในช่วงนี้ (ยังไม่มียอดตั้งต้น) ช่องยอดยกเป็นสีฟ้า กรอกเองก่อนใช้สูตร`)]);
   if (rows.some(r => r.unallocated)) out.push([T('บางรายการมีของที่เบิกแต่ไม่ได้ผูกหมวดสินค้า รวมไว้ในช่อง Fix & อื่นๆ')]);
   return {
     filename: `master_stock_${from}_${to}.xlsx`, type: XLSX_TYPE, rowCount: rows.length, lastRow: last,
-    body: reportFilesZIP(workbookFiles([{name: 'Master Stock', widths: [42, 7, 10, 10, 9, 9, 9, 12, 14, 10, 10, 14, 12, 12, 12, 11, 9, ...(front ? [16, 18, 14] : [])], rows: out}])),
+    body: reportFilesZIP(workbookFiles([{name: 'Master Stock', widths: [42, 7, 10, 10, 9, 9, 9, 12, 14, 10, 10, 14, 12, 12, 12, 11, 9, ...(front ? [12, 14] : [])], rows: out}])),
   };
 }

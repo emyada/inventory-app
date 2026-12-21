@@ -60,6 +60,6 @@ test('master stock: storefront columns after Diff; Diff stays main-store only', 
   const f = buildMasterStockWorkbook(rows, {from: '2026-12-01', to: '2026-12-31', front});
   const sheet = new TextDecoder().decode(f.body);
   assert.match(sheet, /รวมทั้งบริษัท/);
-  assert.match(sheet, /<f>O2\+R2\+S2<\/f><v>163<\/v>/);   // 100 + 25 + 38
+  assert.match(sheet, /<f>O2\+R2<\/f><v>163<\/v>/);   // 100 + 25 + 38
   assert.doesNotMatch(new TextDecoder().decode(buildMasterStockWorkbook(rows, {from: '2026-12-01', to: '2026-12-31'}).body), /รวมทั้งบริษัท/);
 });
