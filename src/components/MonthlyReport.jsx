@@ -6,7 +6,7 @@ import {buildMonthlyReport, currentMonth, lowMaterials, monthLabel, monthRange, 
 import {buildMonthlyWorkbook, buildMasterStockWorkbook} from '../lib/monthlyWorkbook.js';
 import {buildMasterStock, loadMasterStockData} from '../lib/masterStock.js';
 import {loadStockReport, peopleFrom} from '../lib/stockReport.js';
-import {loadSetRecipes} from '../lib/storeSets.js';
+import {loadSetRecipes, storefrontPieces} from '../lib/storeSets.js';
 import {managementCatalog} from '../lib/inventoryModelCatalog.js';
 import {StockReportCard} from './StockReportCard.jsx';
 
@@ -88,10 +88,12 @@ export function MonthlyReport({api, revision}) {
     if (msTo < msFrom) { setMs(m => ({...m, message: 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น'})); return; }
     setMs(m => ({...m, busy: true, message: ''}));
     try {
-      const data = await loadMasterStockData(api, msFrom, msTo);
-      const rows = buildMasterStock(data);
-      saveFile(buildMasterStockWorkbook(rows, {from: msFrom, to: msTo}));
-      setMs(m => ({...m, busy: false, message: `ดาวน์โหลดแล้ว ${rows.length} รายการ`}));
+      const [data, front] = await Promise.all([loadMasterStockData(api, msFrom, msTo),
+        api.store_report({date_from: msFrom, date_to: msTo, timezone: 'Asia/Bangkok'})
+          .then(async r => storefrontPieces(r.items, await loadSetRecipes(api, managementCatalog.loadBom, r.items))).catch(() => null)]);
+      const rows = buildMasterStock(data, front);
+      saveFile(buildMasterStockWorkbook(rows, {from: msFrom, to: msTo, front}));
+      setMs(m => ({...m, busy: false, message: front ? `ดาวน์โหลดแล้ว ${rows.length} รายการ` : `ดาวน์โหลดแล้ว ${rows.length} รายการ · โหลดยอดหน้าร้านไม่สำเร็จ ไฟล์นี้ไม่มีคอลัมน์หน้าร้าน`}));
     } catch (e) { setMs(m => ({...m, busy: false, message: e.message || 'สร้างไฟล์ไม่สำเร็จ'})); }
   };
 

@@ -11,3 +11,16 @@ export async function loadSetRecipes(api, loadBom, storeItems) {
     return {material_id: m.id, name: m.name, unit: m.unit, qty: Number(line.qty)};
   })]));
 }
+
+// Storefront pieces per material on the report end date: loose parts, and parts inside finished sets
+// (sets x today's recipe). material id -> {loose, inSets}.
+export function storefrontPieces(storeItems, recipes) {
+  const out = new Map(), r6 = v => Math.round(v * 1e6) / 1e6;
+  const add = (id, key, qty) => { if (!qty) return; const cur = out.get(id) || {loose: 0, inSets: 0}; cur[key] = r6(cur[key] + qty); out.set(id, cur); };
+  for (const it of storeItems || []) {
+    const qty = Number(it.closing ?? 0);
+    if (it.item_kind === 'material') add(it.item_id, 'loose', qty);
+    else for (const b of recipes.get(it.item_id) || []) add(b.material_id, 'inSets', b.qty * qty);
+  }
+  return out;
+}
