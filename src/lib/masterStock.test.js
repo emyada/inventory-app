@@ -42,10 +42,24 @@ test('workbook has the Diff formulas and blue input columns', () => {
   const f = buildMasterStockWorkbook(rows, {from: '2026-11-01', to: '2026-11-30'});
   assert.equal(f.filename, 'master_stock_2026-11-01_2026-11-30.xlsx'); assert.ok(f.body.length > 500);
   const text = Buffer.from(f.body).toString('latin1');
-  assert.ok(text.includes('IF(L2=&quot;&quot;,&quot;&quot;,C2+D2-L2)') && text.includes('IF(P2=&quot;&quot;,&quot;&quot;,O2-P2)') && text.includes('SUM(E2:J2)'));
+  assert.ok(text.includes('IF(L2=&quot;&quot;,&quot;&quot;,C2+D2-L2)') && text.includes('IF(O2=&quot;&quot;,&quot;&quot;,IF(N2=&quot;&quot;,M2,N2)-O2)') && text.includes('SUM(E2:J2)'));
 });
 
 test('rows follow the accounting sheet order, unknown materials go last by name', () => {
   const rows = buildMasterStock({balances: [bal('z', 'Zzz new'), bal('a', 'Dreve Silicone 16 shore_50 ml'), bal('y', 'Aaa new'), bal('b', 'Egger Lacquer_100ml'), bal('c', 'Yellow Damper_pcs')], usage: []});
   assert.deepEqual(rows.map(r => r.name), ['Egger Lacquer_100ml', 'Yellow Damper_pcs', 'Dreve Silicone 16 shore_50 ml', 'Aaa new', 'Zzz new']);
+});
+
+import {storefrontPieces} from './storeSets.js';
+test('master stock: storefront columns after Diff; Diff stays main-store only', () => {
+  const front = storefrontPieces([{item_kind: 'material', item_id: 'a', closing: '25'}, {item_kind: 'model', item_id: 'm', closing: '38'}],
+    new Map([['m', [{material_id: 'a', qty: 1}, {material_id: 'b', qty: 2}]]]));
+  assert.deepEqual([...front], [['a', {loose: 25, inSets: 38}], ['b', {loose: 0, inSets: 76}]]);
+  const rows = buildMasterStock({balances: [{id: 'a', name: 'A', unit: 'pcs', opening: 100, closing: 100}, {id: 'b', name: 'B', unit: 'pcs', is_active: false, opening: 0, closing: 0}], usage: []}, front);
+  assert.equal(rows.length, 2);   // B is switched off but still sits inside sets
+  const f = buildMasterStockWorkbook(rows, {from: '2026-12-01', to: '2026-12-31', front});
+  const sheet = new TextDecoder().decode(f.body);
+  assert.match(sheet, /รวมทั้งบริษัท/);
+  assert.match(sheet, /<f>IF\(N2=&quot;&quot;,M2,N2\)\+Q2<\/f><v>163<\/v>/);   // 100 + 25 + 38
+  assert.doesNotMatch(new TextDecoder().decode(buildMasterStockWorkbook(rows, {from: '2026-12-01', to: '2026-12-31'}).body), /รวมทั้งบริษัท/);
 });

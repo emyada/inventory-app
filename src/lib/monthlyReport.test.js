@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildMonthlyReport, monthRange, shiftMonth, monthLabel, lowMaterials} from './monthlyReport.js';
-import {buildMonthlyWorkbook, workbookFiles, logSheet} from './monthlyWorkbook.js';
+import {buildMonthlyWorkbook, combinedSheets, workbookFiles, logSheet} from './monthlyWorkbook.js';
 
 const line = (material_name, qty, unit = 'pcs') => ({material_name, qty: String(qty), unit, line_id: material_name});
 const req = (id, category, model_name, order_ref, staff_name, created_at, lines, extra = {}) =>
@@ -125,4 +125,28 @@ test('entry warning: opposite side exists with another full reference -> warn; m
   assert.equal(entryPairWarning('NA950', true, []), null);               // counterpart not filed yet
   assert.equal(entryPairWarning('Demo950', true, peers), null);
   assert.equal(entryPairWarning('NA950', true, undefined), null);
+});
+
+import {loadSetRecipes} from './storeSets.js';
+test('combined sheet: main + loose + parts inside finished sets; nothing dropped silently', async () => {
+  const r = buildMonthlyReport(rows, '2026-09-01', '2026-09-30');
+  const stock = [{id: 'a', name: 'Box 75*155', unit: 'pcs', qty: '999'}, {id: 'b', name: 'Eartip L', unit: 'pcs', qty: '999'}, {id: 'c', name: 'Old', unit: 'g', qty: '1'}];
+  const item = (item_kind, item_id, name, closing) => ({item_kind, item_id, name, unit: 'pcs', closing});
+  const storeItems = [item('material', 'a', 'Box 75*155', '25'), item('material', 'z', 'Switched off', '4'), item('model', 'm', 'Music', '38'), item('model', 'd', 'Dentist', '48'), item('model', 'x', 'No recipe', '2')];
+  const boms = {m: [{material_id: 'a', qty: '1'}, {material_id: 'b', qty: '2'}], d: [{material_id: 'b', qty: '2'}, {material_id: 'y', qty: '1'}], x: []};
+  const api = {list_materials: async () => [...stock, {id: 'y', name: 'Hidden part', unit: 'pcs'}]};
+  const recipes = await loadSetRecipes(api, async id => boms[id], storeItems);
+  const [sheet, sets] = combinedSheets(stock, storeItems, recipes, new Map([['a', 100], ['b', 50], ['c', null]]));
+  const row = name => sheet.rows.find(x => x[0]?.t === name);
+  assert.deepEqual([row('Box 75*155')[5].v, row('Box 75*155')[6].v], [38, 163]);      // 100 + 25 + 38
+  assert.deepEqual([row('Eartip L')[5].v, row('Eartip L')[6].v], [172, 222]);          // 50 + 0 + (38 + 48) x 2
+  assert.deepEqual(['Old', 'Switched off', 'Hidden part'].map(n => row(n)[6].v), ['', '', '']);
+  assert.equal(row('Hidden part')[5].v, 48);
+  assert.ok(sheet.rows.some(x => x[0]?.t === 'ยังไม่รวมชุดที่ไม่มีสูตร: No recipe'));
+  assert.ok(sets.rows.some(x => x[6]?.t === 'No recipe' && /ไม่มีสูตร/.test(x[7].t)));
+  assert.deepEqual(sets.rows.slice(1).filter(x => x[12]).map(x => [x[12].t, x[13].v]), [['Box 75*155', 38], ['Eartip L', 172], ['Hidden part', 48]]);
+  const names = extra => buildMonthlyWorkbook(r, {stock, storeItems, ...extra}).sheetNames;
+  assert.ok(names({setRecipes: recipes}).includes('ย่อยชุดสำเร็จรูป'));
+  assert.ok(!names({setRecipes: null}).includes('ยอดรวม 2 คลัง'));
+  await assert.rejects(loadSetRecipes(api, async () => [{material_id: 'gone', qty: 1}], storeItems));
 });

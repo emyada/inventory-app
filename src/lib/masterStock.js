@@ -119,7 +119,7 @@ export async function loadMasterStockData(api, from, to) {
 // One row per material. Universal = what left the main store for the storefront (transfer, minus
 // returns, plus sales cut from main stock). Anything drawn from stock but not allocated to a product
 // category goes to Fix & อื่นๆ so the row still adds up to the system balance.
-export function buildMasterStock({balances, usage}) {
+export function buildMasterStock({balances, usage}, front = null) {
   const byMat = new Map();
   for (const u of usage) {
     const cur = byMat.get(u.material_id) || {};
@@ -136,7 +136,7 @@ export function buildMasterStock({balances, usage}) {
     const fix = round((cat[REPAIR_CATEGORY] || 0) + unallocated);
     const universal = round(num(b.store_transfer) - num(b.store_return) + num(b.store_sale) - num(b.store_sale_return));
     const row = {
-      name: b.name, unit: b.unit, active: b.is_active !== false,
+      id: b.id, name: b.name, unit: b.unit, active: b.is_active !== false,
       noOpening: b.opening === null || b.opening === undefined,
       opening: round(num(b.opening) + num(b.opening_additions)),
       purchase: round(num(b.purchase)),
@@ -145,7 +145,7 @@ export function buildMasterStock({balances, usage}) {
       systemCount: b.closing === null || b.closing === undefined ? null : round(num(b.closing)),
     };
     const moved = row.purchase || row.ciem || row.tactical || row.lifestyle || row.slp || row.universal || row.fix || num(b.adjustment_in) || num(b.adjustment_out);
-    if (row.active || row.opening || moved || row.systemCount) rows.push(row);
+    if (row.active || row.opening || moved || row.systemCount || front?.get(b.id)) rows.push(row);
   }
   const place = r => { const i = MASTER_STOCK_ORDER.indexOf(r.name); return i < 0 ? Infinity : i; };
   return rows.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name, 'th'));

@@ -6,6 +6,8 @@ import {buildMonthlyReport, currentMonth, lowMaterials, monthLabel, monthRange, 
 import {buildMonthlyWorkbook, buildMasterStockWorkbook} from '../lib/monthlyWorkbook.js';
 import {buildMasterStock, loadMasterStockData} from '../lib/masterStock.js';
 import {loadStockReport, peopleFrom} from '../lib/stockReport.js';
+import {loadSetRecipes, storefrontPieces} from '../lib/storeSets.js';
+import {managementCatalog} from '../lib/inventoryModelCatalog.js';
 import {StockReportCard} from './StockReportCard.jsx';
 
 function useLoad(load, deps) {
@@ -70,10 +72,11 @@ export function MonthlyReport({api, revision}) {
       const [stockReport, storeResult, salesResult] = await Promise.all([
         loadStockReport(api, whFrom, whTo, {people: peopleFrom(requests.data), order}),
         api.store_report(storeRange).catch(() => null), api.store_list_sales({...storeRange, limit: SALES_LIMIT}).catch(() => null)]);
+      const setRecipes = storeResult && await loadSetRecipes(api, managementCatalog.loadBom, storeResult.items).catch(() => null);
       saveFile(buildMonthlyWorkbook(buildMonthlyReport(requests.data, exFrom, exTo), {stock: order, stockReport,
-        storeItems: storeResult?.items || null, mainSales: storeResult?.main_sales || null,
+        storeItems: storeResult?.items || null, setRecipes, mainSales: storeResult?.main_sales || null,
         storeSales: (salesResult || []).filter(x => { const d = localDay(x.created_at); return d >= whFrom && d <= whTo; })}));
-      setMessage([!storeResult || !salesResult ? 'ไฟล์นี้ข้อมูลหน้าร้านไม่ครบ เพราะโหลดไม่สำเร็จ' : 'ดาวน์โหลดแล้ว',
+      setMessage([!storeResult || !salesResult || !setRecipes ? 'ไฟล์นี้ข้อมูลหน้าร้านไม่ครบ เพราะโหลดไม่สำเร็จ' : 'ดาวน์โหลดแล้ว',
         salesResult?.length >= SALES_LIMIT && `รายการขายหน้าร้านเกิน ${SALES_LIMIT} บิล อาจไม่ครบ ให้เลือกช่วงสั้นลง`].filter(Boolean).join(' · '));
     } catch (e) { setMessage(e.message || 'สร้างไฟล์ไม่สำเร็จ'); }
     setDownloading(false);
@@ -85,10 +88,12 @@ export function MonthlyReport({api, revision}) {
     if (msTo < msFrom) { setMs(m => ({...m, message: 'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น'})); return; }
     setMs(m => ({...m, busy: true, message: ''}));
     try {
-      const data = await loadMasterStockData(api, msFrom, msTo);
-      const rows = buildMasterStock(data);
-      saveFile(buildMasterStockWorkbook(rows, {from: msFrom, to: msTo}));
-      setMs(m => ({...m, busy: false, message: `ดาวน์โหลดแล้ว ${rows.length} รายการ`}));
+      const [data, front] = await Promise.all([loadMasterStockData(api, msFrom, msTo),
+        api.store_report({date_from: msFrom, date_to: msTo, timezone: 'Asia/Bangkok'})
+          .then(async r => storefrontPieces(r.items, await loadSetRecipes(api, managementCatalog.loadBom, r.items))).catch(() => null)]);
+      const rows = buildMasterStock(data, front);
+      saveFile(buildMasterStockWorkbook(rows, {from: msFrom, to: msTo, front}));
+      setMs(m => ({...m, busy: false, message: front ? `ดาวน์โหลดแล้ว ${rows.length} รายการ` : `ดาวน์โหลดแล้ว ${rows.length} รายการ · โหลดยอดหน้าร้านไม่สำเร็จ ไฟล์นี้ไม่มีคอลัมน์หน้าร้าน`}));
     } catch (e) { setMs(m => ({...m, busy: false, message: e.message || 'สร้างไฟล์ไม่สำเร็จ'})); }
   };
 
@@ -179,7 +184,7 @@ export function MonthlyReport({api, revision}) {
             <input type="date" aria-label="ถึงวันที่" value={msTo} onChange={e => setMs(m => ({...m, to: e.target.value}))}/>
           </div>
           <button type="button" className="inv-primary mr-download" disabled={ms.busy} onClick={downloadMasterStock}><Download size={18}/> {ms.busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด Master Stock'}</button>
-          <p className="inv-muted">ยอดยก ซื้อเข้า ใช้จริงแยกตามหมวด และ Universal (โอนหน้าร้าน) มาจากแอปตามช่วงวันที่ที่เลือก ช่อง ใช้คำนวณ และ นับเอง กรอกในไฟล์ แล้ว ควรเหลือ/Diff คำนวณให้</p>
+          <p className="inv-muted">ยอดยก ซื้อเข้า ใช้จริงแยกตามหมวด และ Universal (โอนหน้าร้าน) มาจากแอปตามช่วงวันที่ที่เลือก ช่อง ใช้คำนวณ และ ตรวจนับจริง กรอกในไฟล์ แล้ว ควรเหลือ/Diff คำนวณให้</p>
           {ms.message && <p role="status">{ms.message}</p>}
         </div>
       </div>
