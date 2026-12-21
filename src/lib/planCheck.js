@@ -5,6 +5,9 @@ export const PLAN_START_NUMBER = 13117;
 // The app went live in November. November was settled by the stocktake of 4 Dec, so only work finished from December on is listed.
 export const PLAN_FINISHED_FROM = '2026-12-01';
 export const PLAN_DAYS = 60;
+// Products checked against the plan, with the first order number that counts as "missing" work.
+export const PLAN_CATEGORIES = ['Sleepplug', 'CIEM'];
+export const START_NUMBERS = {Sleepplug: PLAN_START_NUMBER, CIEM: 0};
 export const STALE_HOURS = 3;
 export const PLAN_STATUS = {
   notFound: 'ไม่พบรหัสใน Master Plan', cancelled: 'อาจถูกยกเลิก', model: 'รุ่นไม่ตรง', technician: 'ช่างไม่ตรง', special: 'รุ่นพิเศษ ตรวจเอง',
@@ -69,7 +72,57 @@ export function planDetail(r, status) {
   if (status === 'technician') return `แอป: ${r.staff_name} · แผน: ${r.plan_technician}`;
   return '';
 }
-export function buildPlanCheck(data, now = Date.now()) {
+// ---- CIEM: model only, no technician. Plan OCL -> OCL-Driver + Package-CIEM; OCL_LFE -> OCL-Driver + Package-LifestyleCIEM.
+// New models follow the same pattern without code changes (ABC / ABC_LFE -> ABC-Driver).
+// For CIEM the plan's third value is its Status column; a status saying cancel / ยกเลิก means cancelled.
+const ciemKind = name => /-Driver$/i.test(name || '') ? 'driver' : /^Package-/i.test(name || '') ? 'package' : null;
+export function ciemExpected(planModel, kind) {
+  const m = /^([A-Z0-9]+)(_LFE)?$/.exec(String(planModel || '').trim().toUpperCase());
+  if (!m || !kind) return null;
+  return kind === 'driver' ? `${m[1]}-Driver` : m[2] ? 'Package-LifestyleCIEM' : 'Package-CIEM';
+}
+const ciemCancelled = m => /cancel|ยกเลิก/i.test(String(m.technician || ''));
+const KIND_NAMES = {driver: 'Driver', package: 'แพ็กเกจ'};
+export function ciemEntryCheck({code, modelName}, hit) {
+  const kind = ciemKind(modelName);
+  const again = (hit.withdrawn_all || []).find(w => ciemKind(w.model_name) === kind);
+  if (kind && again) return {code, level: 'blocked', text: `เลขนี้เบิก${KIND_NAMES[kind]}ไปแล้ว โดย ${again.staff_name} (${again.order_ref} ${again.model_name})`};
+  const plan = hit.found ? hit : (hit.similar || [])[0];   // CIEM: the number decides, the letters in front may differ
+  if (!plan) return {code, level: 'problem', text: 'ไม่พบเลขนี้ในแผน เช็กเลขอีกครั้ง (ออเดอร์ใหม่อาจยังมาไม่ถึง)'};
+  const via = hit.found ? '' : ` (ในแผนเป็น ${plan.code})`;
+  if (ciemCancelled(plan)) return {code, level: 'problem', text: `ออเดอร์นี้สถานะในแผนเป็น "${plan.technician}" เช็กก่อนเบิก${via}`};
+  const expected = ciemExpected(plan.model, kind);
+  if (!expected) return {code, level: 'problem', text: `รุ่นในแผน (${plan.model || 'ไม่ได้ระบุ'}) ระบบเทียบให้ไม่ได้ เช็กเองว่าเลือกรุ่นถูก${via}`};
+  if (expected.toLowerCase() !== String(modelName).toLowerCase()) return {code, level: 'problem', target: expected, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${plan.model} ควรเบิก ${expected}${via}`};
+  return {code, level: 'ok', text: `ตรงกับแผน${via}`};
+}
+function ciemStatus(r, syncedAt) {
+  const plan = r.found ? {model: r.plan_model, technician: r.plan_technician} : r.same_number;
+  if (!plan) return Date.parse(r.created_at) <= Date.parse(syncedAt) ? 'notFound' : 'waiting';
+  if (ciemCancelled(plan)) return 'cancelled';
+  const expected = ciemExpected(plan.model, ciemKind(r.model_name));
+  if (!expected) return 'special';
+  return expected.toLowerCase() === String(r.model_name).toLowerCase() ? 'ok' : 'model';
+}
+function ciemDetail(r, status) {
+  const plan = r.found ? {code: r.order_ref, model: r.plan_model, technician: r.plan_technician} : r.same_number;
+  if (status === 'notFound') return 'ไม่มีเลขนี้ อาจพิมพ์ผิด';
+  if (status === 'cancelled') return `สถานะในแผน: ${plan.technician}`;
+  if (status === 'model') return `แอป: ${r.model_name} · แผน: ${plan.model} (ควรเป็น ${ciemExpected(plan.model, ciemKind(r.model_name))})`;
+  if (status === 'special') return `แอป: ${r.model_name} · แผน: ${plan.model || 'ไม่ได้ระบุ'}`;
+  return '';
+}
+// What a finished CIEM order still lacks.
+export const ciemLacks = m => [!m.driver && 'Driver', !m.package && 'แพ็กเกจ'].filter(Boolean).join(' และ ');
+
+export function buildPlanCheck(data, now = Date.now(), category = 'Sleepplug') {
+  if (category === 'CIEM') {
+    if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: [], cancelled: []};
+    const rows = data.requests.map(r => { const status = ciemStatus(r, data.synced_at); return {...r, status, detail: ciemDetail(r, status)}; });
+    const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
+    const missing = data.missing.filter(m => m.finished_on && m.finished_on >= PLAN_FINISHED_FROM);
+    return {ready: true, rows, counts, missing: missing.filter(m => !ciemCancelled(m)), cancelled: missing.filter(ciemCancelled), stale: now - Date.parse(data.synced_at) > STALE_HOURS * 3600000};
+  }
   if (!data?.synced_at) return {ready: false, rows: [], counts: {}, missing: [], cancelled: []};
   const rows = data.requests.map(r => { const status = planStatus(r, data.synced_at); return {...r, status, detail: planDetail(r, status)}; });
   const counts = Object.fromEntries(Object.keys(PLAN_STATUS).map(k => [k, rows.filter(r => r.status === k).length]));
