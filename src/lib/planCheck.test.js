@@ -59,9 +59,8 @@ test('a cancelled order is warned about before withdrawal and in the queue, also
   assert.equal(entryCheck({code: 'Z1', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'}, {...hit, technician: 'โม'}).level, 'ok');
   assert.equal(planStatus(r({plan_technician: '', finished_on: '2026-11-21'}), at), 'cancelled');
 });
-test('cancelled orders are warned about week by week, not folded away', () => {
+test('cancelled orders are listed week by week (folded), with a hint to check them', () => {
   const src = readFileSync('src/components/PlanCheckPanel.jsx', 'utf8');
   assert.match(src, /weekCancelled = check\.cancelled\.filter\(m => m\.finished_on >= week\.from && m\.finished_on <= week\.to\)/);
-  assert.match(src, /className="plan-cancelled"/);
-  assert.doesNotMatch(src, /<details[^>]*><summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก/);
+  assert.match(src, /<summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก \{weekCancelled\.length\}[^<]*ลืมใส่ชื่อ<\/summary>/);
 });
