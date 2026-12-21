@@ -55,7 +55,7 @@ export function StoreStock({api, role, revision, onChanged, actionBusy, onTransf
       {role === 'admin' && <button type="button" className="inv-primary" disabled={actionBusy} onClick={() => onTransfer('to_store')}>โอนของไปหน้าร้าน</button>}
       {role === 'admin' && <button type="button" disabled={actionBusy} onClick={() => onTransfer('to_main')}>โอนคืนคลังหลัก</button>}</div>
     <ReadNote state={stock}/>
-    {warn > 0 && <div role="status" className="store-low-banner">⚠️ ใกล้หมด/หมด {warn} รายการ (เรียงไว้บนสุด)</div>}
+    {warn > 0 && <div role="status" className="store-low-banner">⚠️ ใกล้หมด/หมด {warn} รายการ</div>}
     {!stock.busy && !stock.error && !rows.length && <p className="inv-empty">หน้าร้านยังไม่มีของ</p>}
     <div className="grid-list store-stock-grid">{rows.map(i => {
       const level = stockLevel(i);
