@@ -46,7 +46,7 @@ test('entry check: right, wrong model with a switch target, other technician, un
 });
 test('missing work leaves out cancelled orders (finished, no technician) and work finished before the app', () => {
   const m = (code, technician, finished_on) => ({code, model: 'SLP', technician, finished_on});
-  const c = buildPlanCheck({synced_at: at, requests: [], missing: [m('Z1', 'โม', '2026-12-12'), m('Z2', '', '2026-12-12'), m('Z3', ' ', '2026-11-01'), m('Z4', 'โม', '2026-10-31'), m('Z5', '', '2026-10-31'), m('Z6', 'นุ่น', null)]});
+  const c = buildPlanCheck({synced_at: at, requests: [], missing: [m('Z1', 'โม', '2026-12-12'), m('Z2', '', '2026-12-12'), m('Z3', ' ', '2026-12-01'), m('Z4', 'โม', '2026-11-30'), m('Z5', '', '2026-11-30'), m('Z6', 'นุ่น', null)]});
   assert.deepEqual(c.missing.map(x => x.code), ['Z1', 'Z6']);
   assert.deepEqual(c.cancelled.map(x => x.code), ['Z2', 'Z3']);
 });

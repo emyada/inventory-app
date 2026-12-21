@@ -2,8 +2,8 @@
 // Nothing here stops work for good: a mismatch asks the technician to fix it or confirm it.
 // First Sleepplug order number handled in the app; older plan orders are not "missing".
 export const PLAN_START_NUMBER = 13117;
-// The app went live in November; work finished earlier was withdrawn on paper.
-export const PLAN_FINISHED_FROM = '2026-11-01';
+// The app went live in November. November was settled by the stocktake of 4 Dec, so only work finished from December on is listed.
+export const PLAN_FINISHED_FROM = '2026-12-01';
 export const PLAN_DAYS = 60;
 export const STALE_HOURS = 3;
 export const PLAN_STATUS = {
