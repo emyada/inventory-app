@@ -42,7 +42,7 @@ test('workbook has the Diff formulas and blue input columns', () => {
   const f = buildMasterStockWorkbook(rows, {from: '2026-11-01', to: '2026-11-30'});
   assert.equal(f.filename, 'master_stock_2026-11-01_2026-11-30.xlsx'); assert.ok(f.body.length > 500);
   const text = Buffer.from(f.body).toString('latin1');
-  assert.ok(text.includes('IF(L2=&quot;&quot;,&quot;&quot;,C2+D2-L2)') && text.includes('IF(P2=&quot;&quot;,&quot;&quot;,O2-P2)') && text.includes('SUM(E2:J2)'));
+  assert.ok(text.includes('IF(L2=&quot;&quot;,&quot;&quot;,C2+D2-L2)') && text.includes('IF(O2=&quot;&quot;,&quot;&quot;,IF(N2=&quot;&quot;,M2,N2)-O2)') && text.includes('SUM(E2:J2)'));
 });
 
 test('rows follow the accounting sheet order, unknown materials go last by name', () => {
