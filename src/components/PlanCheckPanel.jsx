@@ -41,6 +41,8 @@ export function PlanCheckPanel({api, revision}) {
   const finished = check.missing.filter(m => m.finished_on && m.finished_on >= week.from && m.finished_on <= week.to);
   const older = check.missing.filter(m => m.finished_on && m.finished_on < week.from).length;
   const working = check.missing.filter(m => !m.finished_on);
+  // Listed week by week (folded): a technician may simply have forgotten to type their name.
+  const weekCancelled = check.cancelled.filter(m => m.finished_on >= week.from && m.finished_on <= week.to);
   // Counted as work to do only while the goods are not picked yet; picked ones are kept below for reference.
   const differ = check.rows.filter(r => PROBLEMS.includes(r.status));
   const mismatch = differ.filter(r => r.pending), picked = differ.filter(r => !r.pending);
@@ -59,7 +61,7 @@ export function PlanCheckPanel({api, revision}) {
     {view === 'finished' && <div className="plan-week"><button type="button" aria-label="สัปดาห์ก่อน" onClick={() => setOffset(offset - 1)}>‹</button><strong>{offset === 0 ? 'สัปดาห์นี้ ' : ''}{day(week.from)} – {day(week.to)}</strong><button type="button" aria-label="สัปดาห์ถัดไป" disabled={offset >= 0} onClick={() => setOffset(offset + 1)}>›</button>
       {older > 0 && <span className="plan-older">ค้างจากสัปดาห์ก่อนหน้า {older} ออเดอร์</span>}</div>}
     <div className="inv-filters"><label>ค้นหา<input value={search} placeholder="ออเดอร์ / รุ่น / ช่าง" onChange={e => setSearch(e.target.value)}/></label></div>
-    {view === 'finished' && check.cancelled.length > 0 && <details className="inv-muted"><summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก {check.cancelled.length} รายการ (มีวันที่เสร็จ แต่ไม่มีชื่อช่าง)</summary>{check.cancelled.map(m => `${m.code} (${day(m.finished_on)})`).join(', ')}</details>}
+    {view === 'finished' && weekCancelled.length > 0 && <details className="inv-muted"><summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก {weekCancelled.length} รายการ (มีวันที่เสร็จ แต่ไม่มีชื่อช่าง) เช็กว่ายกเลิกจริง หรือช่างลืมใส่ชื่อ</summary>{weekCancelled.map(m => `${m.code} (${day(m.finished_on)})`).join(', ')}</details>}
     <ReportTable key={`${view}|${offset}|${search}`} rows={rows} columns={columns}/>
     {view === 'mismatch' && picked.length > 0 && <details className="inv-muted"><summary>หยิบไปแล้ว {picked.length} รายการ (ดูย้อนหลัง {PLAN_DAYS} วัน ห้ามเบิกซ้ำ)</summary>
       {picked.map(r => <p key={r.id}><strong>{r.order_ref}</strong> {PLAN_STATUS[r.status]} · {r.detail} · {r.staff_name} {when(r.created_at)}</p>)}</details>}
