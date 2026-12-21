@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {buildPlanCheck, planDetail, planStatus} from './planCheck.js';
 const at = '2026-12-18T10:00:00Z';
 const r = (over = {}) => ({order_ref: 'Z14000', model_name: 'Sleepplug', staff_name: 'Mo', created_at: '2026-12-18T03:00:00Z', found: true, plan_model: 'SLP', plan_technician: 'โม', similar: null, ...over});
@@ -57,4 +58,10 @@ test('a cancelled order is warned about before withdrawal and in the queue, also
   assert.equal(entryCheck({code: 'Z1', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'}, {...hit, finished_on: null}).level, 'ok');
   assert.equal(entryCheck({code: 'Z1', modelName: 'Sleepplug', staffName: 'Mo', role: 'staff'}, {...hit, technician: 'โม'}).level, 'ok');
   assert.equal(planStatus(r({plan_technician: '', finished_on: '2026-11-21'}), at), 'cancelled');
+});
+test('cancelled orders are warned about week by week, not folded away', () => {
+  const src = readFileSync('src/components/PlanCheckPanel.jsx', 'utf8');
+  assert.match(src, /weekCancelled = check\.cancelled\.filter\(m => m\.finished_on >= week\.from && m\.finished_on <= week\.to\)/);
+  assert.match(src, /className="plan-cancelled"/);
+  assert.doesNotMatch(src, /<details[^>]*><summary>ไม่นับออเดอร์ที่ถือว่ายกเลิก/);
 });
