@@ -112,3 +112,15 @@ test('CIEM: assembled without a Driver is listed from December on, cancelled sta
   assert.deepEqual(c.assembled.map(m => m.code), ['N950']);
   assert.deepEqual(buildPlanCheck({synced_at: at, requests: [], missing: []}, Date.parse(at), 'CIEM').assembled, []);
 });
+
+test('CIEM: a Driver with a note after it ("MRA-Driver (ข้างเดียว)") counts as that model\'s Driver', () => {
+  const plan = {code: 'N942', model: 'MRA', technician: '', finished_on: null};
+  const hit = extra => ({found: true, similar: [], withdrawn_all: [], ...plan, ...extra});
+  assert.equal(ciemEntryCheck({code: 'N942', modelName: 'MRA-Driver (ข้างเดียว)'}, hit()).level, 'ok');
+  assert.equal(ciemEntryCheck({code: 'N942', modelName: 'OCL-Driver (ข้างเดียว)'}, hit()).target, 'MRA-Driver');
+  assert.equal(ciemEntryCheck({code: 'N942', modelName: 'MRA-Driver (ข้างเดียว)'}, hit({withdrawn_all: [{order_ref: 'N942', model_name: 'MRA-Driver', staff_name: 'Golf'}]})).level, 'blocked');
+  assert.equal(ciemEntryCheck({code: 'N942', modelName: 'MRA-Driver'}, hit({withdrawn_all: [{order_ref: 'N942', model_name: 'MRA-Driver (ข้างเดียว)', staff_name: 'Mie'}]})).level, 'blocked');
+  assert.equal(ciemEntryCheck({code: 'N942', modelName: 'MRA-Drivers'}, hit()).level, 'problem');
+  const c = buildPlanCheck({synced_at: at, missing: [], requests: [{order_ref: 'N942', model_name: 'MRA-Driver (ข้างเดียว)', created_at: at, found: true, plan_model: 'MRA', plan_technician: ''}]}, Date.parse(at), 'CIEM');
+  assert.equal(c.rows[0].status, 'ok');
+});

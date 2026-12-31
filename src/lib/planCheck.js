@@ -75,7 +75,17 @@ export function planDetail(r, status) {
 // ---- CIEM: model only, no technician. Plan OCL -> OCL-Driver + Package-CIEM; OCL_LFE -> OCL-Driver + Package-LifestyleCIEM.
 // New models follow the same pattern without code changes (ABC / ABC_LFE -> ABC-Driver).
 // For CIEM the plan's third value is its Status column; a status saying cancel / ยกเลิก means cancelled.
-const ciemKind = name => /-Driver$/i.test(name || '') ? 'driver' : /^Package-/i.test(name || '') ? 'package' : null;
+// A Driver model may carry a note after it, e.g. "MRA-Driver (ข้างเดียว)": still the MRA Driver.
+const DRIVER = /-Driver(?![A-Za-z0-9])/i;
+const ciemKind = name => DRIVER.test(name || '') ? 'driver' : /^Package-/i.test(name || '') ? 'package' : null;
+// Does the app model fit what the plan model calls for?
+function ciemFits(planModel, modelName) {
+  const expected = ciemExpected(planModel, ciemKind(modelName));
+  if (!expected) return null;
+  const name = String(modelName).trim();
+  return ciemKind(name) === 'driver' ? name.split(DRIVER)[0].toUpperCase() === expected.replace(/-Driver$/, '').toUpperCase()
+    : expected.toLowerCase() === name.toLowerCase();
+}
 export function ciemExpected(planModel, kind) {
   const m = /^([A-Z0-9]+)(_LFE)?$/.exec(String(planModel || '').trim().toUpperCase());
   if (!m || !kind) return null;
@@ -93,16 +103,15 @@ export function ciemEntryCheck({code, modelName}, hit) {
   if (ciemCancelled(plan)) return {code, level: 'problem', text: `ออเดอร์นี้สถานะในแผนเป็น "${plan.technician}" เช็กก่อนเบิก${via}`};
   const expected = ciemExpected(plan.model, kind);
   if (!expected) return {code, level: 'problem', text: `รุ่นในแผน (${plan.model || 'ไม่ได้ระบุ'}) ระบบเทียบให้ไม่ได้ เช็กเองว่าเลือกรุ่นถูก${via}`};
-  if (expected.toLowerCase() !== String(modelName).toLowerCase()) return {code, level: 'problem', target: expected, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${plan.model} ควรเบิก ${expected}${via}`};
+  if (!ciemFits(plan.model, modelName)) return {code, level: 'problem', target: expected, text: `รุ่นไม่ตรง: เลขนี้ในแผนเป็น ${plan.model} ควรเบิก ${expected}${via}`};
   return {code, level: 'ok', text: `ตรงกับแผน${via}`};
 }
 function ciemStatus(r, syncedAt) {
   const plan = r.found ? {model: r.plan_model, technician: r.plan_technician} : r.same_number;
   if (!plan) return Date.parse(r.created_at) <= Date.parse(syncedAt) ? 'notFound' : 'waiting';
   if (ciemCancelled(plan)) return 'cancelled';
-  const expected = ciemExpected(plan.model, ciemKind(r.model_name));
-  if (!expected) return 'special';
-  return expected.toLowerCase() === String(r.model_name).toLowerCase() ? 'ok' : 'model';
+  const fits = ciemFits(plan.model, r.model_name);
+  return fits === null ? 'special' : fits ? 'ok' : 'model';
 }
 function ciemDetail(r, status) {
   const plan = r.found ? {code: r.order_ref, model: r.plan_model, technician: r.plan_technician} : r.same_number;
